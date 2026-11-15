@@ -241,12 +241,19 @@ Spawn an Agent with `subagent_type: general-purpose` and the filled prompt. Use 
 Before reading the response, assert the Reviewer did not edit files. The Reviewer is read-only by contract — capture a digest of the slice's state before spawning, then re-check after it returns:
 
 ```bash
+slice_digest() {
+  git diff "$SLICE_BASE"
+  git ls-files -z --others --exclude-standard | xargs -0 shasum
+}
+
 # Before spawning the Reviewer:
-PRE_REVIEW_DIGEST=$(git diff "$SLICE_BASE"; git ls-files --others --exclude-standard | xargs -I{} sha1sum {} 2>/dev/null)
+PRE_REVIEW_DIGEST=$(slice_digest)
 
 # After it returns:
-POST_REVIEW_DIGEST=$(git diff "$SLICE_BASE"; git ls-files --others --exclude-standard | xargs -I{} sha1sum {} 2>/dev/null)
+POST_REVIEW_DIGEST=$(slice_digest)
 ```
+
+`-z`/`-0` is required: without it git backslash-quotes non-ASCII filenames and they silently fail to hash. Do not redirect stderr — a hashing error must not be hidden, or the check goes blind.
 
 If `PRE_REVIEW_DIGEST != POST_REVIEW_DIGEST`, the Reviewer modified files — this is a contract violation. Reset the working tree to the Implementer's state (`git checkout -- .` then `git clean -fd`), record an agent-oddity observation, post a comment on the sub-task ("Ralph stopped on #N: Reviewer contract violation"), and **Stop the loop**.
 
