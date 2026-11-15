@@ -3,10 +3,6 @@
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
   },
   "includeCoAuthoredBy": false,
-  "model": "opus",
-  "skillOverrides": {
-    "code-review": "off"
-  },
   "statusLine": {
     "type": "command",
     "command": "~/.claude/statusline.sh",
@@ -33,6 +29,10 @@
     }
   },
   "alwaysThinkingEnabled": true,
+  "showThinkingSummaries": true,
+  "skillOverrides": {
+    "code-review": "off"
+  },
   "effortLevel": "medium",
   "modelSettings": {
     "claude-sonnet-5-5": {
