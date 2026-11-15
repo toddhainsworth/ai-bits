@@ -76,6 +76,12 @@ main() {
   # Global commands
   symlink_dir "$REPO_DIR/claude/commands" "$CLAUDE_DIR/commands"
 
+  # Ralph prompt templates (kept out of commands/ so they aren't registered as slash commands)
+  symlink "$REPO_DIR/claude/ralph" "$CLAUDE_DIR/ralph"
+
+  # Custom agents
+  symlink_dir "$REPO_DIR/claude/agents" "$CLAUDE_DIR/agents"
+
   # Custom skills
   symlink_dir "$REPO_DIR/claude/skills" "$CLAUDE_DIR/skills"
 

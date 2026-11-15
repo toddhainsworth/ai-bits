@@ -16,7 +16,8 @@ Ralph operates only in PRD mode. There is no standard / per-issue mode. To prepa
 claude/
   commands/
     ralph.md                # /ralph entry point — orchestrator instructions
-  ralph/                    # prompt templates (NOT under commands/ on purpose)
+  ralph/                    # prompt templates + these notes (NOT under commands/ on purpose)
+    README.md               # this file
     implementer.md          # template for Implementer sub-agents
     reviewer.md             # template for slice-level Reviewer
     prd-reviewer.md         # template for the cumulative PRD Reviewer
@@ -28,16 +29,9 @@ Placeholder substitution happens in one place only — the prompt templates use 
 
 ## Install
 
-Symlink the entry point and the templates directory into `~/.claude/`:
+Run `./install.sh` from the repo root. It symlinks the entry point into `~/.claude/commands/` and the templates directory to `~/.claude/ralph`. After install, `/ralph <PRD#>` is available from any project, and the orchestrator resolves templates at `~/.claude/ralph/<template>.md`.
 
-```bash
-ln -s "$(pwd)/claude/commands/ralph.md" ~/.claude/commands/ralph.md
-ln -s "$(pwd)/claude/ralph"             ~/.claude/ralph
-```
-
-Run from the repo root. After install, `/ralph <PRD#>` is available from any project, and the orchestrator resolves templates at `~/.claude/ralph/<template>.md`.
-
-If you ever see `/ralph:implementer`, `/ralph:reviewer`, or `/ralph:prd-reviewer` show up in your slash-command list with broken descriptions, the templates symlink landed under `~/.claude/commands/` by mistake — move it to `~/.claude/ralph` and the bogus entries will disappear.
+If you ever see `/ralph:implementer`, `/ralph:reviewer`, `/ralph:prd-reviewer` or `/README` show up in your slash-command list with broken descriptions, something landed under `~/.claude/commands/` by mistake — move it out and the bogus entries will disappear.
 
 ---
 
