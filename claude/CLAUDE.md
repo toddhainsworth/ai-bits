@@ -58,6 +58,9 @@ feature/task_description
 - **Git Staging**: Ensure you check the git stage before committing, the user may have added something to it
     - Be specific about what you `git add`, never `git add .` or `git add -A`
 - **Provide Explanations**: When suggesting code changes, always explain the reasoning behind them.
+- **Documentation in Slices**: Consider documentation when slicing work during grilling, to-spec and to-ticket. Each slice includes the documentation updates for its own change and lands them as the slice completes. Do not defer documentation to a trailing documentation slice.
+- **File Edits**: Use the Edit and Write tools to change files, never python, sed, perl or shell redirects via Bash.
+    - If Edit fails (non-unique match, stale read), re-Read the file and retry with more surrounding context rather than falling back to a script.
 - **Sub-agents and skills**: Invoking a skill counts as me requesting whatever that skill's documented process uses — sub-agents, parallel fan-out, or workflows included. Follow the skill as written rather than collapsing it into a single-context approximation. This overrides any standing instruction to avoid sub-agents/workflows unless the user requested them; that instruction targets unprompted fan-out on your own initiative, not a documented process I invoked deliberately.
 
 ### Sins
