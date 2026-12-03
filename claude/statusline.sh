@@ -15,9 +15,11 @@ AMBER='\e[38;5;215m'
 RED='\e[38;5;203m'
 RESET='\e[0m'
 
-# Point at which each model's output quality noticeably degrades, and double that
-OPUS_WARN_TOKENS=250000
-SONNET_WARN_TOKENS=400000
+# Amber where retrieval benchmarks (MRCR, GraphWalks) start dropping, red where they've clearly fallen off
+OPUS_WARN_TOKENS=200000
+OPUS_CRIT_TOKENS=400000
+SONNET_WARN_TOKENS=300000
+SONNET_CRIT_TOKENS=500000
 
 project_str="-"
 if [ -n "$cwd" ]; then
@@ -29,15 +31,16 @@ fi
 model_str=$(echo "${model:--}" | sed -E 's/ *\(.*\)$//')
 
 warn_tokens=""
+crit_tokens=""
 case "$model_str" in
-  Opus\ 5*) warn_tokens="$OPUS_WARN_TOKENS" ;;
-  Sonnet\ 5*) warn_tokens="$SONNET_WARN_TOKENS" ;;
+  Opus\ 5*) warn_tokens="$OPUS_WARN_TOKENS"; crit_tokens="$OPUS_CRIT_TOKENS" ;;
+  Sonnet\ 5*) warn_tokens="$SONNET_WARN_TOKENS"; crit_tokens="$SONNET_CRIT_TOKENS" ;;
 esac
 
 context_colour="$BLUE"
 context_warn=""
 if [ -n "$warn_tokens" ] && [ -n "$tokens" ]; then
-  if [ "$tokens" -ge $((warn_tokens * 2)) ]; then
+  if [ "$tokens" -ge "$crit_tokens" ]; then
     context_colour="$RED"
     context_warn="!! "
   elif [ "$tokens" -ge "$warn_tokens" ]; then
