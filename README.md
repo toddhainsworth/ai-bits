@@ -19,9 +19,12 @@ cd ~/src/ai-bits
 
 Create `<tool>/install.sh` that sources `lib/common.sh` and links that tool's files with `symlink` / `symlink_dir`. Point it at `shared/AGENTS.md` rather than copying the instructions. `./install.sh` picks it up automatically.
 
-### Third-party skills
+### Third-party skills and plugins
 
-Third-party skills are installed via [`npx skills`](https://github.com/vercel-labs/skills) and are not tracked here. Reinstall them with:
+None of these are vendored here. They come from two places:
+
+- **Claude Code plugins** — `claude/settings.json` lists the marketplaces (`extraKnownMarketplaces`) and enabled plugins (`enabledPlugins`), so Claude Code fetches them itself once the settings are linked.
+- **Standalone skills** — installed via [`npx skills`](https://github.com/vercel-labs/skills), which can install into several agent tools. Reinstall them with:
 
 ```bash
 npx skills add <owner/repo>
