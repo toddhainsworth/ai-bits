@@ -12,9 +12,13 @@ available_tools() {
 }
 
 main() {
-  local tools=("$@")
-  if [ ${#tools[@]} -eq 0 ]; then
-    mapfile -t tools < <(available_tools)
+  local tools=()
+  if [ $# -gt 0 ]; then
+    tools=("$@")
+  else
+    while IFS= read -r tool; do
+      tools+=("$tool")
+    done < <(available_tools)
   fi
 
   for tool in "${tools[@]}"; do
