@@ -43,12 +43,9 @@ Content that isn't tied to one tool. Each tool's install links or imports it rat
 | `statusline.sh` | `~/.claude/statusline.sh` | Custom status line script. Shows current project, plan usage with time-to-reset, context window % + total input tokens. |
 | `agents/` | `~/.claude/agents/` | Custom sub-agents available in every Claude Code session. |
 | `skills/` | `~/.claude/skills/` | Custom skills written for personal use. |
+| `mods/` | `~/.claude/mods/` | Local Claude Code mods (plugins with a hooks module). `settings.json` points `CLAUDE_CODE_PLUGIN_DIRS` at the link, so the setting resolves wherever the repo is cloned. Each child folder loads as its own mod in every new session. |
 
-### `mods/`
-
-Local Claude Code mods (plugins with a hooks module). The install script creates this folder and links it to `~/.claude/mods`, which `settings.json` points `CLAUDE_CODE_PLUGIN_DIRS` at, so the setting resolves wherever the repo is cloned and before any mods exist. Each child folder loads as its own mod in every new session.
-
-Each mod needs `.claude-plugin/plugin.json`, `hooks/hooks.json` and a hooks module such as `hooks/register.ts`. Check one with `claude plugin validate mods/<name>` and run its tests with `claude plugin test mods/<name>`.
+Each mod needs `.claude-plugin/plugin.json`, `hooks/hooks.json` and a hooks module such as `hooks/register.ts`. Check one with `claude plugin validate claude/mods/<name>` and run its tests with `claude plugin test claude/mods/<name>`.
 
 ---
 

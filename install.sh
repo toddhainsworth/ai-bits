@@ -60,6 +60,19 @@ remove_stale_link() {
   esac
 }
 
+# Mods used to live in an untracked mods/ at the repo root
+warn_old_mods() {
+  local old="$REPO_DIR/mods"
+
+  [ -d "$old" ] || return 0
+  if [ -n "$(ls -A "$old")" ]; then
+    warn "$old still has mods in it — move them to $REPO_DIR/claude/mods"
+  else
+    rmdir "$old"
+    info "removed empty $old"
+  fi
+}
+
 check_deps() {
   local missing=()
   for cmd in jq curl git; do
@@ -97,8 +110,8 @@ main() {
   symlink_dir "$REPO_DIR/claude/skills" "$CLAUDE_DIR/skills"
 
   # Local mods, loaded via CLAUDE_CODE_PLUGIN_DIRS in settings.json
-  mkdir -p "$REPO_DIR/mods"
-  symlink "$REPO_DIR/mods" "$CLAUDE_DIR/mods"
+  warn_old_mods
+  symlink "$REPO_DIR/claude/mods" "$CLAUDE_DIR/mods"
 
   echo
   echo "Done. Restart your agent to pick up the new settings."
