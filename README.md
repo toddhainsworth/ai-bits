@@ -4,19 +4,27 @@ Personal AI configuration and tooling — agent settings, custom skills, and any
 
 ## Setup
 
-**Prerequisites:** `git`, `jq`, `curl`
+**Prerequisites:** `git`, plus `jq` for the Claude Code status line
 
 ```bash
 git clone <your-remote-url> ~/src/ai-bits
 cd ~/src/ai-bits
-./install.sh
+./install.sh            # every tool
+./install.sh claude     # just one
 ```
 
-The install script creates symlinks from `~/.claude/` into this repo. Existing files are backed up automatically. After it runs, restart your agent.
+`install.sh` runs `<tool>/install.sh` for each tool folder that has one. Each creates symlinks from the tool's config folder (e.g. `~/.claude/`) into this repo. Existing files are backed up automatically. After it runs, restart your agents.
 
-### Third-party skills
+### Adding a tool
 
-Third-party skills are installed via [`npx skills`](https://github.com/vercel-labs/skills) and are not tracked here. Reinstall them with:
+Create `<tool>/install.sh` that sources `lib/common.sh` and links that tool's files with `symlink` / `symlink_dir`. Point it at `shared/AGENTS.md` rather than copying the instructions. `./install.sh` picks it up automatically.
+
+### Third-party skills and plugins
+
+None of these are vendored here. They come from two places:
+
+- **Claude Code plugins** — `claude/settings.json` lists the marketplaces (`extraKnownMarketplaces`) and enabled plugins (`enabledPlugins`), so Claude Code fetches them itself once the settings are linked.
+- **Standalone skills** — installed via [`npx skills`](https://github.com/vercel-labs/skills), which can install into several agent tools. Reinstall them with:
 
 ```bash
 npx skills add <owner/repo>
@@ -26,31 +34,25 @@ npx skills add <owner/repo>
 
 ## What's in here
 
+### `shared/`
+
+Content that isn't tied to one tool. Each tool's install links or imports it rather than keeping its own copy.
+
+| File | Purpose |
+|---|---|
+| `AGENTS.md` | Global instructions for every agent session — about me, coding standards, workflow rules, communication preferences. Linked to `~/.claude/AGENTS.md`, which `claude/CLAUDE.md` imports. |
+
 ### `claude/`
 
 | File | Target | Purpose |
 |---|---|---|
-| `CLAUDE.md` | `~/.claude/CLAUDE.md` | Global instructions for every Claude Code session — coding standards, workflow rules, communication preferences. |
+| `CLAUDE.md` | `~/.claude/CLAUDE.md` | Imports `shared/AGENTS.md`. Add rules here only if they apply to Claude Code alone. |
 | `settings.json` | `~/.claude/settings.json` | Claude Code settings — permissions, env vars, status line config, experimental features. |
 | `statusline.sh` | `~/.claude/statusline.sh` | Custom status line script. Shows current project, plan usage with time-to-reset, context window % + total input tokens. |
-| `commands/` | `~/.claude/commands/` | Custom slash commands available in every Claude Code session. |
-| `ralph/` | `~/.claude/ralph/` | Prompt templates and design notes for `/ralph`. Not under `commands/` so the templates aren't registered as slash commands. |
-| `agents/` | `~/.claude/agents/` | Custom sub-agents available in every Claude Code session. |
 | `skills/` | `~/.claude/skills/` | Custom skills written for personal use. |
+| `mods/` | `~/.claude/mods/` | Local Claude Code mods (plugins with a hooks module). `settings.json` points `CLAUDE_CODE_PLUGIN_DIRS` at the link, so the setting resolves wherever the repo is cloned. Each child folder loads as its own mod in every new session. |
 
-### Commands
-
-Custom slash commands. Each command is a markdown file in `claude/commands/` and becomes available as `/<name>` in Claude Code.
-
-| Command | Description |
-|---|---|
-| `/ralph` | Autonomous GitHub issue loop — selects, implements, reviews, and closes `ready-for-agent` issues via orchestrated sub-agents. Supports `[N]` to cap the number of issues or `prd <issue>` to process all child issues of a PRD on a shared branch. See [the Ralph design notes](claude/ralph/README.md) for details. |
-
-### `mods/`
-
-Local Claude Code mods (plugins with a hooks module). The install script creates this folder and links it to `~/.claude/mods`, which `settings.json` points `CLAUDE_CODE_PLUGIN_DIRS` at, so the setting resolves wherever the repo is cloned and before any mods exist. Each child folder loads as its own mod in every new session.
-
-Each mod needs `.claude-plugin/plugin.json`, `hooks/hooks.json` and a hooks module such as `hooks/register.ts`. Check one with `claude plugin validate mods/<name>` and run its tests with `claude plugin test mods/<name>`.
+Each mod needs `.claude-plugin/plugin.json`, `hooks/hooks.json` and a hooks module such as `hooks/register.ts`. Check one with `claude plugin validate claude/mods/<name>` and run its tests with `claude plugin test claude/mods/<name>`.
 
 ---
 
@@ -59,8 +61,14 @@ Each mod needs `.claude-plugin/plugin.json`, `hooks/hooks.json` and a hooks modu
 **Why symlinks instead of copying files?**
 Edits in the repo immediately take effect without a sync step. On a new machine the install script recreates the links.
 
+**Why an install script per tool?**
+Each tool keeps its config somewhere different, so each one owns its own link list. The root script only finds and runs them, and `lib/common.sh` holds the linking and backup logic so it isn't repeated.
+
 **Why `claude/` subfolder instead of flat root?**
 Scoped for future tools — `cursor/`, `copilot/`, etc. can live alongside it without polluting the root.
+
+**Why `shared/AGENTS.md` instead of keeping everything in `CLAUDE.md`?**
+Almost none of the instructions are specific to Claude. `AGENTS.md` is what Codex reads natively and what Gemini CLI can be pointed at, so other tools can reuse the same file instead of a copy that drifts.
 
 **Why not track third-party skills?**
 `npx skills` handles installs from git repositories. Vendoring the skill files would create a maintenance burden with no upside — the source repo is the source of truth.
