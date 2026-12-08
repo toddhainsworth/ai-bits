@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { BranchInfo, ChangedFile, FileStatus, Snapshot } from '../types'
+import { commitPrompt, isWorkBranch } from './commit-prompt'
 import { totals } from './git'
 import { loadSnapshot } from './snapshot'
 
@@ -104,19 +105,32 @@ const Summary = (ui: Ui, files: ChangedFile[]) => {
 
 const Divider = ({ Text }: Ui, width: number) => <Text dimColor>{'─'.repeat(Math.max(1, width))}</Text>
 
-const RepoView = (ui: Ui, view: Extract<Snapshot, { state: 'repo' }>, width: number) => {
+const CommitButton = ({ Button }: Ui, branch: string, onPress: () => Promise<unknown>) => (
+  <Button key="commit" hotkey="c" variant="primary" onPress={onPress}>
+    {isWorkBranch(branch) ? 'Commit' : 'Branch & commit'}
+  </Button>
+)
+
+const RepoView = (
+  ui: Ui,
+  view: Extract<Snapshot, { state: 'repo' }>,
+  width: number,
+  onCommit: () => Promise<unknown>,
+) => {
   const { Box, Text } = ui
+  const hasChanges = view.files.length > 0
 
   return (
     <Box flexDirection="column">
       {BranchHeader(ui, view.branch)}
       {Divider(ui, width)}
       <Box flexDirection="column" overflowY="scroll">
-        {view.files.length === 0 && <Text dimColor>Working tree clean.</Text>}
+        {!hasChanges && <Text dimColor>Working tree clean.</Text>}
         {view.files.map(file => FileRow(ui, file))}
       </Box>
-      {view.files.length > 0 && Divider(ui, width)}
-      {view.files.length > 0 && Summary(ui, view.files)}
+      {hasChanges && Divider(ui, width)}
+      {hasChanges && Summary(ui, view.files)}
+      {hasChanges && CommitButton(ui, view.branch.name, onCommit)}
     </Box>
   )
 }
@@ -154,6 +168,13 @@ export const register: Register = on => {
     if (view.state === 'loading') return <Text dimColor>Reading git…</Text>
     if (view.state === 'no-repo') return <Text dimColor>Not a git repository.</Text>
 
-    return RepoView(ui, view, e.props.bodyColumns)
+    const onCommit = () =>
+      $.prompt.submit({
+        text: commitPrompt(view.branch.name),
+        asUser: true,
+        consent: 'Pressed the commit button in the Changes pane',
+      })
+
+    return RepoView(ui, view, e.props.bodyColumns, onCommit)
   })
 }

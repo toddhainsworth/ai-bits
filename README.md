@@ -56,7 +56,7 @@ Each mod needs `.claude-plugin/plugin.json`, `hooks/hooks.json` and a hooks modu
 
 | Mod | Purpose |
 |---|---|
-| `git-changes` | A Changes pane listing the working tree's changed files with lines added/removed, plus branch details (upstream ahead/behind, commits ahead of `origin/HEAD`, last commit). Refreshes after `Bash`/`Edit`/`Write` calls and every 5s; `/changes` reopens it. Docks beside the chat in the fullscreen renderer from 110 columns, otherwise sits above the prompt. |
+| `git-changes` | A Changes pane listing the working tree's changed files with lines added/removed, plus branch details (upstream ahead/behind, commits ahead of `origin/HEAD`, last commit). Refreshes after `Bash`/`Edit`/`Write` calls and every 5s; `/changes` reopens it. A **Branch & commit** button (hotkey `c` while the pane has focus) sends Claude a prompt to create a `feature/`/`fix/` branch if you're not on one, then commit; on a work branch it reads **Commit**. Docks beside the chat in the fullscreen renderer from 110 columns, otherwise sits above the prompt. |
 
 ---
 
