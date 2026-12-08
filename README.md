@@ -54,6 +54,10 @@ Content that isn't tied to one tool. Each tool's install links or imports it rat
 
 Each mod needs `.claude-plugin/plugin.json`, `hooks/hooks.json` and a hooks module such as `hooks/register.ts`. Check one with `claude plugin validate claude/mods/<name>` and run its tests with `claude plugin test claude/mods/<name>`.
 
+| Mod | Purpose |
+|---|---|
+| `git-changes` | A Changes pane listing the working tree's changed files with lines added/removed, plus branch details (upstream ahead/behind, commits ahead of `origin/HEAD`, last commit). Refreshes after `Bash`/`Edit`/`Write` calls and every 5s; `/changes` reopens it. Docks beside the chat in the fullscreen renderer from 110 columns, otherwise sits above the prompt. |
+
 ---
 
 ## Decision log
