@@ -49,7 +49,6 @@ Content that isn't tied to one tool. Each tool's install links or imports it rat
 | `CLAUDE.md` | `~/.claude/CLAUDE.md` | Imports `shared/AGENTS.md`. Add rules here only if they apply to Claude Code alone. |
 | `settings.json` | `~/.claude/settings.json` | Claude Code settings — permissions, env vars, status line config, experimental features. |
 | `statusline.sh` | `~/.claude/statusline.sh` | Custom status line script. Shows current project, plan usage with time-to-reset, context window % + total input tokens. |
-| `agents/` | `~/.claude/agents/` | Custom sub-agents available in every Claude Code session. |
 | `skills/` | `~/.claude/skills/` | Custom skills written for personal use. |
 | `mods/` | `~/.claude/mods/` | Local Claude Code mods (plugins with a hooks module). `settings.json` points `CLAUDE_CODE_PLUGIN_DIRS` at the link, so the setting resolves wherever the repo is cloned. Each child folder loads as its own mod in every new session. |
 

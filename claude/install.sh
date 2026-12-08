@@ -35,12 +35,12 @@ main() {
   symlink "$REPO_DIR/claude/settings.json" "$CLAUDE_DIR/settings.json"
   symlink "$REPO_DIR/claude/statusline.sh" "$CLAUDE_DIR/statusline.sh"
 
-  # Links left behind by the removed /ralph command
+  # Links left behind by the removed /ralph command and custom agents
   remove_stale_link "$CLAUDE_DIR/commands/ralph.md"
   remove_stale_link "$CLAUDE_DIR/ralph"
-
-  # Custom agents
-  symlink_dir "$REPO_DIR/claude/agents" "$CLAUDE_DIR/agents"
+  for agent in "$CLAUDE_DIR"/agents/*; do
+    remove_stale_link "$agent"
+  done
 
   # Custom skills
   symlink_dir "$REPO_DIR/claude/skills" "$CLAUDE_DIR/skills"
