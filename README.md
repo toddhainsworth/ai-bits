@@ -4,15 +4,20 @@ Personal AI configuration and tooling — agent settings, custom skills, and any
 
 ## Setup
 
-**Prerequisites:** `git`, `jq`, `curl`
+**Prerequisites:** `git`, plus `jq` for the Claude Code status line
 
 ```bash
 git clone <your-remote-url> ~/src/ai-bits
 cd ~/src/ai-bits
-./install.sh
+./install.sh            # every tool
+./install.sh claude     # just one
 ```
 
-The install script creates symlinks from `~/.claude/` into this repo. Existing files are backed up automatically. After it runs, restart your agent.
+`install.sh` runs `<tool>/install.sh` for each tool folder that has one. Each creates symlinks from the tool's config folder (e.g. `~/.claude/`) into this repo. Existing files are backed up automatically. After it runs, restart your agents.
+
+### Adding a tool
+
+Create `<tool>/install.sh` that sources `lib/common.sh` and links that tool's files with `symlink` / `symlink_dir`. Point it at `shared/AGENTS.md` rather than copying the instructions. `./install.sh` picks it up automatically.
 
 ### Third-party skills
 
@@ -53,6 +58,9 @@ Each mod needs `.claude-plugin/plugin.json`, `hooks/hooks.json` and a hooks modu
 
 **Why symlinks instead of copying files?**
 Edits in the repo immediately take effect without a sync step. On a new machine the install script recreates the links.
+
+**Why an install script per tool?**
+Each tool keeps its config somewhere different, so each one owns its own link list. The root script only finds and runs them, and `lib/common.sh` holds the linking and backup logic so it isn't repeated.
 
 **Why `claude/` subfolder instead of flat root?**
 Scoped for future tools — `cursor/`, `copilot/`, etc. can live alongside it without polluting the root.
