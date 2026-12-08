@@ -1,10 +1,4 @@
-import type { BranchInfo } from '../types'
-
-const WORK_BRANCH = /^(feature|fix|hotfix|epic)\//
-
-export const isWorkBranch = (branch: string): boolean => WORK_BRANCH.test(branch)
-
-export const needsPush = (branch: BranchInfo): boolean => branch.upstream === undefined || (branch.ahead ?? 0) > 0
+import { isWorkBranch } from './git'
 
 const COMMIT_STEPS = [
   "- Check what's already staged, then stage the relevant files by name. Never `git add .` or `git add -A`.",
