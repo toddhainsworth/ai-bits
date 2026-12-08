@@ -1,7 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { BranchInfo, ChangedFile, LineCounts, Snapshot } from '../types'
-import { parseNumstat, parseSingleNumstat, parseStatus } from './git'
+import { isWorkBranch, parseNumstat, parseSingleNumstat, parseStatus } from './git'
+import { pullRequestOf } from './pull-request'
 
 // Untracked files are counted one git call each; past this they show as "new".
 const MAX_UNTRACKED_COUNTED = 30
@@ -58,11 +59,12 @@ export async function loadSnapshot($: EngineInterface): Promise<Snapshot> {
   if (status.exitCode !== 0) return { state: 'no-repo' }
 
   const { branch, files } = parseStatus(status.stdout)
-  const [withLines, lastCommit, base] = await Promise.all([
+  const [withLines, lastCommit, base, pullRequest] = await Promise.all([
     withLineCounts($, files),
     outputOf($, ['log', '-1', '--format=%h %s']),
     baseOf($, branch.name),
+    isWorkBranch(branch.name) ? pullRequestOf($, branch.name) : undefined,
   ])
 
-  return { state: 'repo', branch: { ...branch, lastCommit, base }, files: withLines }
+  return { state: 'repo', branch: { ...branch, lastCommit, base, pullRequest }, files: withLines }
 }

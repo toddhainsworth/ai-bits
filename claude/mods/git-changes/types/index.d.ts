@@ -15,6 +15,13 @@ export type ChangedFile = {
   lines?: LineCounts
 }
 
+export type PullRequest = {
+  number: number
+  url: string
+  state: 'OPEN' | 'MERGED' | 'CLOSED'
+  isDraft: boolean
+}
+
 export type BranchInfo = {
   name: string
   upstream?: string
@@ -22,6 +29,7 @@ export type BranchInfo = {
   behind?: number
   lastCommit?: string
   base?: { name: string; ahead: number }
+  pullRequest?: PullRequest
 }
 
 export type Snapshot =

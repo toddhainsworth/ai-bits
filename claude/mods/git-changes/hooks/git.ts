@@ -2,6 +2,12 @@ import type { BranchInfo, ChangedFile, FileStatus, LineCounts } from '../types'
 
 export type StatusResult = { branch: BranchInfo; files: ChangedFile[] }
 
+const WORK_BRANCH = /^(feature|fix|hotfix|epic)\//
+
+export const isWorkBranch = (branch: string): boolean => WORK_BRANCH.test(branch)
+
+export const needsPush = (branch: BranchInfo): boolean => branch.upstream === undefined || (branch.ahead ?? 0) > 0
+
 // Porcelain v2 puts the path after a fixed number of space-separated fields;
 // the path itself may contain spaces.
 const PATH_FIELD = { '1': 8, '2': 9, u: 10 } as const

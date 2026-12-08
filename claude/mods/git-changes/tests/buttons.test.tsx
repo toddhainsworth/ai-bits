@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
 import type { BranchInfo, Snapshot } from '../types'
-import { commitPrompt, isWorkBranch, needsPush, prPrompt } from '../hooks/prompts'
+import { isWorkBranch, needsPush } from '../hooks/git'
+import { commitPrompt, prPrompt } from '../hooks/prompts'
 
 const PANE = {
   plugin: 'git-changes',
@@ -122,6 +123,29 @@ test('no PR button off a work branch or with nothing ahead of the base', async (
   const nothingAhead = await $.ui.mount(PANE)
   expect(await nothingAhead.find({ key: 'pull-request' })).toBeUndefined()
   await nothingAhead.unmount()
+})
+
+test('an open or merged PR hides the PR button and shows a PR line', async ($, on) => {
+  const pr = { number: 2, url: 'https://github.com/o/r/pull/2', isDraft: false }
+  let state: 'OPEN' | 'MERGED' = 'OPEN'
+  on('state.get', () => seed(repoOn({ ...PUSHED_FEATURE, pullRequest: { ...pr, state } }, []))())
+
+  for (const [next, label] of [['OPEN', 'open'], ['MERGED', 'merged']] as const) {
+    state = next
+    const ui = await $.ui.mount(PANE)
+    expect(await ui.find({ key: 'pull-request' })).toBeUndefined()
+    expect((await ui.find({ type: 'Text', text: /PR #2/ }))?.text).toContain(`PR #2 ${label}`)
+    await ui.unmount()
+  }
+})
+
+test('a closed PR leaves the PR button so a new one can be opened', async ($, on) => {
+  const closed = { number: 2, url: 'https://github.com/o/r/pull/2', state: 'CLOSED', isDraft: false } as const
+  on('state.get', seed(repoOn({ ...PUSHED_FEATURE, pullRequest: closed }, [])))
+
+  const ui = await $.ui.mount(PANE)
+  expect((await ui.find({ key: 'pull-request' }))?.text).toBe('Open PR')
+  await ui.unmount()
 })
 
 test('a clean working tree shows no commit button', async ($, on) => {

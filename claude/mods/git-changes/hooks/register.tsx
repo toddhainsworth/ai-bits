@@ -1,9 +1,10 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { BranchInfo, ChangedFile, FileStatus, Snapshot } from '../types'
-import { commitPrompt, isWorkBranch, needsPush, prPrompt } from './prompts'
-import { totals } from './git'
+import type { BranchInfo, ChangedFile, FileStatus, PullRequest, Snapshot } from '../types'
+import { isWorkBranch, needsPush, totals } from './git'
+import { commitPrompt, prPrompt } from './prompts'
+import { forgetPullRequests, touchesPullRequest } from './pull-request'
 import { loadSnapshot } from './snapshot'
 
 const PANE = 'git-changes'
@@ -52,18 +53,43 @@ const trackingLine = (branch: BranchInfo): string | undefined => {
   return `↑${branch.ahead ?? 0} ↓${branch.behind ?? 0} vs ${branch.upstream}`
 }
 
-const BranchHeader = ({ Box, Text }: Ui, branch: BranchInfo) => (
-  <Box flexDirection="column">
-    <Text bold color="claude" wrap="truncate-end">{branch.name}</Text>
-    <Text dimColor wrap="truncate-end">{trackingLine(branch)}</Text>
-    {branch.base && (
-      <Text dimColor wrap="truncate-end">
-        {branch.base.ahead} commit{branch.base.ahead === 1 ? '' : 's'} ahead of {branch.base.name}
+const PR_STATE: Record<PullRequest['state'], { label: string; color: string }> = {
+  OPEN: { label: 'open', color: 'success' },
+  MERGED: { label: 'merged', color: 'merged' },
+  CLOSED: { label: 'closed', color: 'error' },
+}
+
+const PullRequestLine = ({ Link, Text }: Ui, pr: PullRequest) => {
+  const { label, color } = PR_STATE[pr.state]
+  const isOpenDraft = pr.state === 'OPEN' && pr.isDraft
+
+  return (
+    <Text wrap="truncate-end">
+      <Link href={pr.url}>PR #{pr.number}</Link>{' '}
+      <Text color={isOpenDraft ? undefined : color} dimColor={isOpenDraft}>
+        {isOpenDraft ? 'draft' : label}
       </Text>
-    )}
-    {branch.lastCommit && <Text dimColor wrap="truncate-end">last: {branch.lastCommit}</Text>}
-  </Box>
-)
+    </Text>
+  )
+}
+
+const BranchHeader = (ui: Ui, branch: BranchInfo) => {
+  const { Box, Text } = ui
+
+  return (
+    <Box flexDirection="column">
+      <Text bold color="claude" wrap="truncate-end">{branch.name}</Text>
+      <Text dimColor wrap="truncate-end">{trackingLine(branch)}</Text>
+      {branch.base && (
+        <Text dimColor wrap="truncate-end">
+          {branch.base.ahead} commit{branch.base.ahead === 1 ? '' : 's'} ahead of {branch.base.name}
+        </Text>
+      )}
+      {branch.pullRequest && PullRequestLine(ui, branch.pullRequest)}
+      {branch.lastCommit && <Text dimColor wrap="truncate-end">last: {branch.lastCommit}</Text>}
+    </Box>
+  )
+}
 
 const LineCountText = ({ Text }: Ui, file: ChangedFile) => {
   if (file.lines === 'binary') return <Text dimColor>bin</Text>
@@ -108,8 +134,11 @@ const Divider = ({ Text }: Ui, width: number) => <Text dimColor>{'─'.repeat(Ma
 type RepoSnapshot = Extract<Snapshot, { state: 'repo' }>
 type Actions = { onCommit: () => Promise<unknown>; onPullRequest: () => Promise<unknown> }
 
+// A closed (unmerged) PR can be replaced; an open or merged one can't.
 const canOpenPullRequest = ({ branch }: RepoSnapshot): boolean =>
-  isWorkBranch(branch.name) && (branch.base?.ahead ?? 0) > 0
+  isWorkBranch(branch.name) &&
+  (branch.base?.ahead ?? 0) > 0 &&
+  (branch.pullRequest === undefined || branch.pullRequest.state === 'CLOSED')
 
 const CommitButton = ({ Button }: Ui, branch: string, onPress: () => Promise<unknown>) => (
   <Button key="commit" hotkey="c" variant="primary" onPress={onPress}>
@@ -165,6 +194,7 @@ export const register: Register = on => {
 
   on('tool.call', async ($, e, next) => {
     const result = await next(e)
+    if (e.tool === 'Bash' && touchesPullRequest(e.command)) forgetPullRequests()
     if (REFRESH_AFTER.has(e.tool)) requestRefresh()
 
     return result
