@@ -48,6 +48,18 @@ symlink_dir() {
   done
 }
 
+remove_stale_link() {
+  local dst="$1"
+
+  [ -L "$dst" ] || return 0
+  case "$(readlink "$dst")" in
+    "$REPO_DIR"/*)
+      rm "$dst"
+      info "removed stale link $dst"
+      ;;
+  esac
+}
+
 check_deps() {
   local missing=()
   for cmd in jq curl git; do
@@ -73,11 +85,9 @@ main() {
   symlink "$REPO_DIR/claude/settings.json" "$CLAUDE_DIR/settings.json"
   symlink "$REPO_DIR/claude/statusline.sh" "$CLAUDE_DIR/statusline.sh"
 
-  # Global commands
-  symlink_dir "$REPO_DIR/claude/commands" "$CLAUDE_DIR/commands"
-
-  # Ralph prompt templates (kept out of commands/ so they aren't registered as slash commands)
-  symlink "$REPO_DIR/claude/ralph" "$CLAUDE_DIR/ralph"
+  # Links left behind by the removed /ralph command
+  remove_stale_link "$CLAUDE_DIR/commands/ralph.md"
+  remove_stale_link "$CLAUDE_DIR/ralph"
 
   # Custom agents
   symlink_dir "$REPO_DIR/claude/agents" "$CLAUDE_DIR/agents"

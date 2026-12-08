@@ -33,18 +33,8 @@ npx skills add <owner/repo>
 | `CLAUDE.md` | `~/.claude/CLAUDE.md` | Global instructions for every Claude Code session — coding standards, workflow rules, communication preferences. |
 | `settings.json` | `~/.claude/settings.json` | Claude Code settings — permissions, env vars, status line config, experimental features. |
 | `statusline.sh` | `~/.claude/statusline.sh` | Custom status line script. Shows current project, plan usage with time-to-reset, context window % + total input tokens. |
-| `commands/` | `~/.claude/commands/` | Custom slash commands available in every Claude Code session. |
-| `ralph/` | `~/.claude/ralph/` | Prompt templates and design notes for `/ralph`. Not under `commands/` so the templates aren't registered as slash commands. |
 | `agents/` | `~/.claude/agents/` | Custom sub-agents available in every Claude Code session. |
 | `skills/` | `~/.claude/skills/` | Custom skills written for personal use. |
-
-### Commands
-
-Custom slash commands. Each command is a markdown file in `claude/commands/` and becomes available as `/<name>` in Claude Code.
-
-| Command | Description |
-|---|---|
-| `/ralph` | Autonomous GitHub issue loop — selects, implements, reviews, and closes `ready-for-agent` issues via orchestrated sub-agents. Supports `[N]` to cap the number of issues or `prd <issue>` to process all child issues of a PRD on a shared branch. See [the Ralph design notes](claude/ralph/README.md) for details. |
 
 ### `mods/`
 
