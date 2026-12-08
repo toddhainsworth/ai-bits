@@ -48,7 +48,7 @@ Custom slash commands. Each command is a markdown file in `claude/commands/` and
 
 ### `mods/`
 
-Local Claude Code mods (plugins with a hooks module). `settings.json` points `CLAUDE_CODE_PLUGIN_DIRS` at this folder, and each child folder loads as its own mod in every new session. The install script creates the folder so the setting resolves even before any mods exist.
+Local Claude Code mods (plugins with a hooks module). The install script creates this folder and links it to `~/.claude/mods`, which `settings.json` points `CLAUDE_CODE_PLUGIN_DIRS` at, so the setting resolves wherever the repo is cloned and before any mods exist. Each child folder loads as its own mod in every new session.
 
 Each mod needs `.claude-plugin/plugin.json`, `hooks/hooks.json` and a hooks module such as `hooks/register.ts`. Check one with `claude plugin validate mods/<name>` and run its tests with `claude plugin test mods/<name>`.
 

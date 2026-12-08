@@ -1,7 +1,7 @@
 {
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
-    "CLAUDE_CODE_PLUGIN_DIRS": "~/psnl/ai-bits/mods"
+    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods"
   },
   "includeCoAuthoredBy": false,
   "skillOverrides": {

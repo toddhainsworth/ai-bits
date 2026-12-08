@@ -87,7 +87,7 @@ main() {
 
   # Local mods, loaded via CLAUDE_CODE_PLUGIN_DIRS in settings.json
   mkdir -p "$REPO_DIR/mods"
-  info "ensured $REPO_DIR/mods exists"
+  symlink "$REPO_DIR/mods" "$CLAUDE_DIR/mods"
 
   echo
   echo "Done. Restart your agent to pick up the new settings."
