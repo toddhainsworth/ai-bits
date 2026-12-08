@@ -26,11 +26,19 @@ npx skills add <owner/repo>
 
 ## What's in here
 
+### `shared/`
+
+Content that isn't tied to one tool. Each tool's install links or imports it rather than keeping its own copy.
+
+| File | Purpose |
+|---|---|
+| `AGENTS.md` | Global instructions for every agent session — about me, coding standards, workflow rules, communication preferences. Linked to `~/.claude/AGENTS.md`, which `claude/CLAUDE.md` imports. |
+
 ### `claude/`
 
 | File | Target | Purpose |
 |---|---|---|
-| `CLAUDE.md` | `~/.claude/CLAUDE.md` | Global instructions for every Claude Code session — coding standards, workflow rules, communication preferences. |
+| `CLAUDE.md` | `~/.claude/CLAUDE.md` | Imports `shared/AGENTS.md`. Add rules here only if they apply to Claude Code alone. |
 | `settings.json` | `~/.claude/settings.json` | Claude Code settings — permissions, env vars, status line config, experimental features. |
 | `statusline.sh` | `~/.claude/statusline.sh` | Custom status line script. Shows current project, plan usage with time-to-reset, context window % + total input tokens. |
 | `agents/` | `~/.claude/agents/` | Custom sub-agents available in every Claude Code session. |
@@ -51,6 +59,9 @@ Edits in the repo immediately take effect without a sync step. On a new machine 
 
 **Why `claude/` subfolder instead of flat root?**
 Scoped for future tools — `cursor/`, `copilot/`, etc. can live alongside it without polluting the root.
+
+**Why `shared/AGENTS.md` instead of keeping everything in `CLAUDE.md`?**
+Almost none of the instructions are specific to Claude. `AGENTS.md` is what Codex reads natively and what Gemini CLI can be pointed at, so other tools can reuse the same file instead of a copy that drifts.
 
 **Why not track third-party skills?**
 `npx skills` handles installs from git repositories. Vendoring the skill files would create a maintenance burden with no upside — the source repo is the source of truth.

@@ -81,6 +81,7 @@ main() {
   mkdir -p "$CLAUDE_DIR"
 
   # Claude Code config
+  symlink "$REPO_DIR/shared/AGENTS.md"     "$CLAUDE_DIR/AGENTS.md"
   symlink "$REPO_DIR/claude/CLAUDE.md"     "$CLAUDE_DIR/CLAUDE.md"
   symlink "$REPO_DIR/claude/settings.json" "$CLAUDE_DIR/settings.json"
   symlink "$REPO_DIR/claude/statusline.sh" "$CLAUDE_DIR/statusline.sh"
