@@ -45,6 +45,7 @@ Branches should follow the following format:
 feature/AAA-00_task_description
 epic/AAA-00_epic_description
 hotfix/AAA-00_hotfix_description
+chore/AAA-00_chore_description
 
 Again, when no ticket is provided the branch should follow the format (or the user should be prompted):
 feature/task_description
