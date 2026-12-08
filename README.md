@@ -46,6 +46,12 @@ Custom slash commands. Each command is a markdown file in `claude/commands/` and
 |---|---|
 | `/ralph` | Autonomous GitHub issue loop — selects, implements, reviews, and closes `ready-for-agent` issues via orchestrated sub-agents. Supports `[N]` to cap the number of issues or `prd <issue>` to process all child issues of a PRD on a shared branch. See [the Ralph design notes](claude/ralph/README.md) for details. |
 
+### `mods/`
+
+Local Claude Code mods (plugins with a hooks module). `settings.json` points `CLAUDE_CODE_PLUGIN_DIRS` at this folder, and each child folder loads as its own mod in every new session. The install script creates the folder so the setting resolves even before any mods exist.
+
+Each mod needs `.claude-plugin/plugin.json`, `hooks/hooks.json` and a hooks module such as `hooks/register.ts`. Check one with `claude plugin validate mods/<name>` and run its tests with `claude plugin test mods/<name>`.
+
 ---
 
 ## Decision log
@@ -58,3 +64,6 @@ Scoped for future tools — `cursor/`, `copilot/`, etc. can live alongside it wi
 
 **Why not track third-party skills?**
 `npx skills` handles installs from git repositories. Vendoring the skill files would create a maintenance burden with no upside — the source repo is the source of truth.
+
+**Why load mods from a folder instead of a marketplace?**
+A marketplace is probably overkill for a handful of personal mods right now. `CLAUDE_CODE_PLUGIN_DIRS` loads them straight from disk, and it's set in user settings so it applies to every session, including ones the desktop app starts.

@@ -85,6 +85,10 @@ main() {
   # Custom skills
   symlink_dir "$REPO_DIR/claude/skills" "$CLAUDE_DIR/skills"
 
+  # Local mods, loaded via CLAUDE_CODE_PLUGIN_DIRS in settings.json
+  mkdir -p "$REPO_DIR/mods"
+  info "ensured $REPO_DIR/mods exists"
+
   echo
   echo "Done. Restart your agent to pick up the new settings."
   echo
