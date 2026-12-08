@@ -37,8 +37,16 @@ async function withLineCounts($: EngineInterface, files: ChangedFile[]): Promise
   return files.map(f => ({ ...f, lines: counts.get(f.path) }))
 }
 
+// Projects with a staging branch take feature PRs there; the rest use the default branch.
+async function baseRef($: EngineInterface): Promise<string | undefined> {
+  const staging = await outputOf($, ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/staging'])
+  if (staging !== undefined) return 'origin/staging'
+
+  return outputOf($, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
+}
+
 async function baseOf($: EngineInterface, branch: string): Promise<BranchInfo['base']> {
-  const base = await outputOf($, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])
+  const base = await baseRef($)
   if (base === undefined || base.endsWith(`/${branch}`)) return undefined
 
   const ahead = await outputOf($, ['rev-list', '--count', `${base}..HEAD`])

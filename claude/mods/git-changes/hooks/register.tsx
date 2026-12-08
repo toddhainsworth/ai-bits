@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { BranchInfo, ChangedFile, FileStatus, Snapshot } from '../types'
-import { commitPrompt, isWorkBranch } from './commit-prompt'
+import { commitPrompt, isWorkBranch, needsPush, prPrompt } from './prompts'
 import { totals } from './git'
 import { loadSnapshot } from './snapshot'
 
@@ -105,18 +105,25 @@ const Summary = (ui: Ui, files: ChangedFile[]) => {
 
 const Divider = ({ Text }: Ui, width: number) => <Text dimColor>{'─'.repeat(Math.max(1, width))}</Text>
 
+type RepoSnapshot = Extract<Snapshot, { state: 'repo' }>
+type Actions = { onCommit: () => Promise<unknown>; onPullRequest: () => Promise<unknown> }
+
+const canOpenPullRequest = ({ branch }: RepoSnapshot): boolean =>
+  isWorkBranch(branch.name) && (branch.base?.ahead ?? 0) > 0
+
 const CommitButton = ({ Button }: Ui, branch: string, onPress: () => Promise<unknown>) => (
   <Button key="commit" hotkey="c" variant="primary" onPress={onPress}>
     {isWorkBranch(branch) ? 'Commit' : 'Branch & commit'}
   </Button>
 )
 
-const RepoView = (
-  ui: Ui,
-  view: Extract<Snapshot, { state: 'repo' }>,
-  width: number,
-  onCommit: () => Promise<unknown>,
-) => {
+const PullRequestButton = ({ Button }: Ui, branch: BranchInfo, onPress: () => Promise<unknown>) => (
+  <Button key="pull-request" hotkey="p" variant="secondary" onPress={onPress}>
+    {needsPush(branch) ? 'Push & open PR' : 'Open PR'}
+  </Button>
+)
+
+const RepoView = (ui: Ui, view: RepoSnapshot, width: number, actions: Actions) => {
   const { Box, Text } = ui
   const hasChanges = view.files.length > 0
 
@@ -130,7 +137,10 @@ const RepoView = (
       </Box>
       {hasChanges && Divider(ui, width)}
       {hasChanges && Summary(ui, view.files)}
-      {hasChanges && CommitButton(ui, view.branch.name, onCommit)}
+      <Box flexDirection="row" gap={1}>
+        {hasChanges && CommitButton(ui, view.branch.name, actions.onCommit)}
+        {canOpenPullRequest(view) && PullRequestButton(ui, view.branch, actions.onPullRequest)}
+      </Box>
     </Box>
   )
 }
@@ -168,13 +178,13 @@ export const register: Register = on => {
     if (view.state === 'loading') return <Text dimColor>Reading git…</Text>
     if (view.state === 'no-repo') return <Text dimColor>Not a git repository.</Text>
 
-    const onCommit = () =>
-      $.prompt.submit({
-        text: commitPrompt(view.branch.name),
-        asUser: true,
-        consent: 'Pressed the commit button in the Changes pane',
-      })
+    const send = (text: string, button: string) => () =>
+      $.prompt.submit({ text, asUser: true, consent: `Pressed the ${button} button in the Changes pane` })
+    const actions: Actions = {
+      onCommit: send(commitPrompt(view.branch.name), 'commit'),
+      onPullRequest: send(prPrompt(view.branch.name, view.branch.base?.name ?? 'origin/main'), 'pull request'),
+    }
 
-    return RepoView(ui, view, e.props.bodyColumns, onCommit)
+    return RepoView(ui, view, e.props.bodyColumns, actions)
   })
 }
