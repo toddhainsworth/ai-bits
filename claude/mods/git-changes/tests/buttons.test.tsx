@@ -66,7 +66,7 @@ test('pressing the button submits the prompt as the person', async ($, on) => {
   })
 
   const ui = await $.ui.mount(PANE)
-  expect((await ui.find({ type: 'Button' }))?.text).toBe('Branch & commit')
+  expect((await ui.find({ key: 'commit' }))?.text).toBe('Branch & commit')
   await ui.press({ key: 'commit' })
 
   expect(submitted).toEqual([{ text: commitPrompt('main'), asUser: true }])
