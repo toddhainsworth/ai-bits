@@ -44,7 +44,14 @@ const refresh = ($: EngineInterface): Promise<void> => {
   return inFlight
 }
 
-let requestRefresh: () => void = () => undefined
+// Unset until the pane is first opened, so git isn't polled for a pane nobody has asked for.
+let requestRefresh: (() => void) | undefined
+
+const startPolling = ($: EngineInterface): void => {
+  if (requestRefresh) return
+  requestRefresh = () => void refresh($)
+  $.clock.every(POLL_MS, requestRefresh)
+}
 
 type Ui = ReturnType<EngineInterface['ui']['resolve']>
 
@@ -177,15 +184,13 @@ const RepoView = (ui: Ui, view: RepoSnapshot, width: number, actions: Actions) =
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'changes', description: 'Show git changes and branch details in a pane' })
-    requestRefresh = () => void refresh($)
-    $.clock.every(POLL_MS, requestRefresh)
-    requestRefresh()
 
     return next(e)
   })
 
   on('command.run', { command: 'changes' }, async $ => {
-    requestRefresh()
+    startPolling($)
+    requestRefresh?.()
     const opened = await $.ui.open({ id: PANE, title: TITLE, columns: 48 })
 
     return { text: opened.isPlaced ? 'Changes pane opened.' : `Changes pane waiting: ${opened.reason}` }
@@ -194,7 +199,7 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const result = await next(e)
     if (e.tool === 'Bash' && touchesPullRequest(e.command)) forgetPullRequests()
-    if (REFRESH_AFTER.has(e.tool)) requestRefresh()
+    if (REFRESH_AFTER.has(e.tool)) requestRefresh?.()
 
     return result
   })
