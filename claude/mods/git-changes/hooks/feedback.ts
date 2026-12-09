@@ -1,4 +1,4 @@
-import type { FeedbackEntry, NumberedLine } from '../types'
+import type { FeedbackEntry, FeedbackTarget, FileDiff, NumberedLine } from '../types'
 
 // Enough of the line for Claude to find it again after edits shift the numbers.
 const MAX_QUOTED = 80
@@ -14,7 +14,7 @@ export const lineReference = (line: NumberedLine): string =>
 
 export const feedbackText = (path: string, line: NumberedLine, comment: string): string => {
   const quote = line.text.trim() === '' ? '' : ` (${quoted(line.text)})`
-  return `Feedback for \`${path}\` ${lineReference(line)}${quote}: ${comment.trim()}`
+  return `Feedback for \`${path}\` ${lineReference(line)}${quote}: ${comment}`
 }
 
 /** What to append to the prompt draft so each piece of feedback starts on its own line. */
@@ -30,3 +30,24 @@ const sameLine = (a: NumberedLine, b: NumberedLine): boolean =>
 
 export const hasFeedback = (entries: readonly FeedbackEntry[], path: string, line: NumberedLine): boolean =>
   entries.some(entry => entry.path === path && sameLine(entry.line, line))
+
+const nearest = (indexes: readonly number[], to: number): number | undefined =>
+  indexes.reduce<number | undefined>((best, i) => (best === undefined || Math.abs(i - to) < Math.abs(best - to) ? i : best), undefined)
+
+/**
+ * Where an open input's line sits once its diff reloads: the same side and text, nearest its old place, with its
+ * new number. Closed where the line is gone or the diff is no longer showing.
+ */
+export const relocatedTarget = (target: FeedbackTarget, current: FileDiff): FeedbackTarget => {
+  if (target.state !== 'open') return target
+  if (current.state !== 'ready' || current.path !== target.path) return { state: 'closed' }
+
+  const matches = current.lines.flatMap((line, i) =>
+    line.kind === target.line.kind && line.text === target.line.text ? [i] : [],
+  )
+  const index = nearest(matches, target.index)
+  const line = index === undefined ? undefined : current.lines[index]
+  if (index === undefined || line === undefined || line.kind === 'hunk') return { state: 'closed' }
+
+  return { ...target, index, line }
+}

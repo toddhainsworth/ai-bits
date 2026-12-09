@@ -1,11 +1,12 @@
 import { expect, test } from 'claude-code/testing'
 
-import { appendedToDraft, feedbackBlock, feedbackText, hasFeedback } from '../hooks/feedback'
+import type { FeedbackTarget, FileDiff } from '../types'
+import { appendedToDraft, feedbackBlock, feedbackText, hasFeedback, relocatedTarget } from '../hooks/feedback'
 
 test('feedback on an added or context line names its new line number and quotes it', () => {
   const line = { kind: 'added', text: '  const b = 3', newLine: 12 } as const
 
-  expect(feedbackText('src/app.ts', line, ' use a constant ')).toBe(
+  expect(feedbackText('src/app.ts', line, 'use a constant')).toBe(
     'Feedback for `src/app.ts` line 12 (`const b = 3`): use a constant',
   )
 })
@@ -61,4 +62,41 @@ test('a line has feedback only when path, side, number and text all match', () =
   expect(hasFeedback(entries, 'b.ts', line)).toBe(false)
   expect(hasFeedback(entries, 'a.ts', { kind: 'added', text: 'x', newLine: 4 })).toBe(false)
   expect(hasFeedback(entries, 'a.ts', { kind: 'context', text: 'x', oldLine: 3, newLine: 3 })).toBe(false)
+})
+
+const OPEN: FeedbackTarget = {
+  state: 'open',
+  path: 'a.ts',
+  index: 2,
+  line: { kind: 'added', text: 'const b = 3', newLine: 11 },
+}
+
+const diffOf = (texts: string[]): FileDiff => ({
+  state: 'ready',
+  path: 'a.ts',
+  hidden: 0,
+  lines: [
+    { kind: 'hunk', text: '@@ -1 +1 @@' },
+    ...texts.map((text, i) => ({ kind: 'added' as const, text, newLine: 20 + i })),
+  ],
+})
+
+test('an open input follows its line when the diff reloads with lines above it', () => {
+  expect(relocatedTarget(OPEN, diffOf(['new line', 'another', 'const b = 3']))).toEqual({
+    ...OPEN,
+    index: 3,
+    line: { kind: 'added', text: 'const b = 3', newLine: 22 },
+  })
+})
+
+test('of several matching lines, the input takes the one nearest where it was', () => {
+  const relocated = relocatedTarget(OPEN, diffOf(['const b = 3', 'x', 'y', 'z', 'const b = 3']))
+
+  expect(relocated.state === 'open' ? relocated.index : undefined).toBe(1)
+})
+
+test('an open input closes when its line is gone or the diff no longer shows', () => {
+  expect(relocatedTarget(OPEN, diffOf(['something else']))).toEqual({ state: 'closed' })
+  expect(relocatedTarget(OPEN, { state: 'binary', path: 'a.ts' })).toEqual({ state: 'closed' })
+  expect(relocatedTarget({ state: 'closed' }, diffOf([]))).toEqual({ state: 'closed' })
 })

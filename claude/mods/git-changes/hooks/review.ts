@@ -3,7 +3,7 @@ import type { EngineInterface, UiKeyResult } from 'claude-code'
 
 import type { ChangedFile, FeedbackEntry, FeedbackTarget, FileDiff, Snapshot } from '../types'
 import { expandedPath, loadFileDiff } from './diff'
-import { appendedToDraft, feedbackBlock } from './feedback'
+import { appendedToDraft, feedbackBlock, relocatedTarget } from './feedback'
 import { FEEDBACK_KEY, fileKey, lineKey, lineOfKey, pathOfKey, steppedKey, walkableKeys } from './navigation'
 import { PANE, resizePane } from './pane'
 
@@ -50,8 +50,14 @@ export async function publishSnapshot($: EngineInterface, next: Snapshot): Promi
 // The element holding the pane's focus ring, which the keys act on: `ui.key` doesn't say.
 let focusedKey: string | undefined
 
-export const trackFocus = (key: string | undefined): void => {
+/**
+ * Records where the ring landed. The person moving it off the feedback input (Tab, a click) cancels the input, which
+ * has no cancel of its own; the mod's own moves don't, so focusing the input can't close it.
+ */
+export async function trackFocus($: EngineInterface, key: string | undefined, isPersonsMove: boolean): Promise<void> {
   focusedKey = key
+  if (key === FEEDBACK_KEY || !isPersonsMove) return
+  if ((await read($, feedback)).state === 'open') await update($, feedback, () => NO_FEEDBACK)
 }
 
 const isOnFileOrLine = (): boolean => pathOfKey(focusedKey) !== undefined || lineOfKey(focusedKey) !== undefined
@@ -82,6 +88,8 @@ async function loadDiff($: EngineInterface, file: ChangedFile, previous: FileDif
   const loaded = await loadFileDiff($, file)
   if (JSON.stringify(loaded) === JSON.stringify(previous)) return
   await update($, diff, latest => (expandedPath(latest) === file.path ? loaded : latest))
+  // The lines may have moved under an open input: keep it on its line, or close it if the line is gone.
+  await update($, feedback, open => (open.state === 'open' && open.path === file.path ? relocatedTarget(open, loaded) : open))
 }
 
 export async function toggleDiff($: EngineInterface, path: string): Promise<void> {

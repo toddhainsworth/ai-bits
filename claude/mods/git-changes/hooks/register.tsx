@@ -260,7 +260,7 @@ export const register: Register = on => {
 
   on('ui.focus', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     const result = await next(e)
-    if (result.deny === undefined) trackFocus(e.element)
+    if (result.deny === undefined) await trackFocus($, e.element, e.origin.kind === 'person')
 
     return result
   })
