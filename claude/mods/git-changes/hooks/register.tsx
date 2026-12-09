@@ -180,7 +180,6 @@ export const register: Register = on => {
     requestRefresh = () => void refresh($)
     $.clock.every(POLL_MS, requestRefresh)
     requestRefresh()
-    void $.ui.open({ id: PANE, title: TITLE, columns: 48 })
 
     return next(e)
   })
