@@ -1,29 +1,35 @@
-import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, UiKeyResult } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
-import type { BranchInfo, ChangedFile, FileDiff, FileStatus, PullRequest, Snapshot } from '../types'
-import { expandedPath, loadFileDiff } from './diff'
-import { DiffBlock } from './diff-view'
+import type { BranchInfo, ChangedFile, FileStatus, PullRequest, Snapshot } from '../types'
+import { DiffBlock, type DiffHandlers } from './diff-view'
+import { FeedbackSection, type FeedbackActions } from './feedback-view'
 import { isWorkBranch, needsPush, totals } from './git'
-import { steppedPath } from './navigation'
+import { fileKey } from './navigation'
+import { openPane } from './pane'
 import { commitPrompt, prPrompt } from './prompts'
 import { forgetPullRequests, touchesPullRequest } from './pull-request'
+import {
+  clearFeedback,
+  openFeedback,
+  openFocusedFeedback,
+  pasteFeedback,
+  publishSnapshot,
+  readReview,
+  refreshDiff,
+  type Review,
+  stepFocus,
+  submitFeedback,
+  toggleDiff,
+  toggleFocusedDiffKey,
+  trackFocus,
+} from './review'
 import { loadSnapshot } from './snapshot'
 import type { Ui } from './ui'
 
+// Spelled out rather than imported from pane.ts: the engine reads hook matchers from this file's own consts.
 const PANE = 'git-changes'
-const TITLE = 'Changes'
 const POLL_MS = 5_000
 const REFRESH_AFTER = new Set(['Bash', 'Edit', 'Write', 'NotebookEdit'])
-// The engine caps a docked pane at 45% of the terminal, so `diff` is a request, not a promise.
-const COLUMNS = { list: 48, diff: 120 } as const
-const COLLAPSED: FileDiff = { state: 'collapsed' }
-
-const snapshot = atom({ plugin: 'git-changes', key: 'snapshot' } as const, { state: 'loading' }, {
-  shape: 'snapshot-1',
-})
-
-const diff = atom({ plugin: 'git-changes', key: 'diff' } as const, COLLAPSED, { shape: 'diff-1' })
 
 const STATUS_MARK: Record<FileStatus, { mark: string; color: string }> = {
   modified: { mark: 'M', color: 'warning' },
@@ -35,63 +41,7 @@ const STATUS_MARK: Record<FileStatus, { mark: string; color: string }> = {
   untracked: { mark: '?', color: 'success' },
 }
 
-const openPane = ($: EngineInterface, current: FileDiff) =>
-  $.ui.open({ id: PANE, title: TITLE, columns: current.state === 'collapsed' ? COLUMNS.list : COLUMNS.diff })
-
-// Resizing goes through `open`, so a pane the person closed must not be reopened by it.
-const resizePane = async ($: EngineInterface, current: FileDiff): Promise<void> => {
-  const panes = await $.ui.panes()
-  if (panes.some(pane => pane.id === PANE)) await openPane($, current)
-}
-
-const setDiff = async ($: EngineInterface, next: FileDiff): Promise<void> => {
-  const wasExpanded = (await read($, diff)).state !== 'collapsed'
-  await update($, diff, () => next)
-  if (wasExpanded !== (next.state !== 'collapsed')) await resizePane($, next)
-}
-
-const fileAt = (view: Snapshot, path: string): ChangedFile | undefined =>
-  view.state === 'repo' ? view.files.find(file => file.path === path) : undefined
-
-// Another toggle may land while git runs; the load only stands if its file is still the one open.
-const loadDiff = async ($: EngineInterface, file: ChangedFile, previous: FileDiff): Promise<void> => {
-  const loaded = await loadFileDiff($, file)
-  if (JSON.stringify(loaded) === JSON.stringify(previous)) return
-  await update($, diff, latest => (expandedPath(latest) === file.path ? loaded : latest))
-}
-
-const toggleDiff = async ($: EngineInterface, path: string): Promise<void> => {
-  const [view, current] = await Promise.all([read($, snapshot), read($, diff)])
-  const file = fileAt(view, path)
-  if (file === undefined || expandedPath(current) === path) return setDiff($, COLLAPSED)
-
-  const loading: FileDiff = { state: 'loading', path }
-  await setDiff($, loading)
-  await loadDiff($, file, loading)
-}
-
-const refreshDiff = async ($: EngineInterface, view: Snapshot): Promise<void> => {
-  const current = await read($, diff)
-  const path = expandedPath(current)
-  if (path === undefined) return
-
-  const file = fileAt(view, path)
-  if (file === undefined) return setDiff($, COLLAPSED)
-  await loadDiff($, file, current)
-}
-
 let inFlight: Promise<void> | undefined
-let lastSeen = ''
-// The file row holding the pane's focus ring, which space acts on: `ui.key` doesn't say.
-let focusedPath: string | undefined
-
-const publishSnapshot = async ($: EngineInterface, next: Snapshot): Promise<void> => {
-  const seen = JSON.stringify(next)
-  if (seen === lastSeen) return
-  lastSeen = seen
-  await update($, snapshot, () => next)
-}
-
 const refresh = ($: EngineInterface): Promise<void> => {
   inFlight ??= loadSnapshot($)
     .then(async next => {
@@ -167,28 +117,6 @@ const LineCountText = ({ Text }: Ui, file: ChangedFile) => {
   )
 }
 
-const FILE_KEY_PREFIX = 'file:'
-
-const fileKey = (path: string): string => `${FILE_KEY_PREFIX}${path}`
-
-const pathOfKey = (key: string | undefined): string | undefined =>
-  key?.startsWith(FILE_KEY_PREFIX) ? key.slice(FILE_KEY_PREFIX.length) : undefined
-
-// Moves the focus ring to the neighbouring file row; with no files the key goes on to scroll the pane.
-const stepFocus = async (
-  $: EngineInterface,
-  step: 1 | -1,
-  passOn: () => Promise<UiKeyResult>,
-): Promise<UiKeyResult> => {
-  const view = await read($, snapshot)
-  const paths = view.state === 'repo' ? view.files.map(file => file.path) : []
-  const target = steppedPath(paths, focusedPath, step)
-  if (target === undefined) return passOn()
-  void $.ui.focus({ requestId: PANE, key: fileKey(target) })
-
-  return {}
-}
-
 // A focusable card, so Tab walks the files and Enter (or space, via `ui.key`) toggles its diff.
 const FileRow = (ui: Ui, file: ChangedFile, onToggle: () => Promise<unknown>) => {
   const { Box, Button, Text } = ui
@@ -207,14 +135,15 @@ const FileRow = (ui: Ui, file: ChangedFile, onToggle: () => Promise<unknown>) =>
   )
 }
 
-const FileEntry = (ui: Ui, file: ChangedFile, current: FileDiff, onToggle: () => Promise<unknown>) => {
+const FileEntry = (ui: Ui, file: ChangedFile, review: Review, actions: Actions) => {
   const { Box } = ui
+  const { diff: current } = review
   const isExpanded = current.state !== 'collapsed' && current.path === file.path
 
   return (
     <Box flexDirection="column">
-      {FileRow(ui, file, onToggle)}
-      {isExpanded && DiffBlock(ui, current)}
+      {FileRow(ui, file, () => actions.onToggleDiff(file.path))}
+      {isExpanded && DiffBlock(ui, current, { target: review.feedback, entries: review.entries }, actions)}
     </Box>
   )
 }
@@ -234,7 +163,7 @@ const Summary = (ui: Ui, files: ChangedFile[]) => {
 const Divider = ({ Text }: Ui, width: number) => <Text dimColor>{'─'.repeat(Math.max(1, width))}</Text>
 
 type RepoSnapshot = Extract<Snapshot, { state: 'repo' }>
-type Actions = {
+type Actions = DiffHandlers & FeedbackActions & {
   onCommit: () => Promise<unknown>
   onPullRequest: () => Promise<unknown>
   onToggleDiff: (path: string) => Promise<unknown>
@@ -258,7 +187,7 @@ const PullRequestButton = ({ Button }: Ui, branch: BranchInfo, onPress: () => Pr
   </Button>
 )
 
-const RepoView = (ui: Ui, view: RepoSnapshot, current: FileDiff, width: number, actions: Actions) => {
+const RepoView = (ui: Ui, view: RepoSnapshot, review: Review, width: number, actions: Actions) => {
   const { Box, Text } = ui
   const hasChanges = view.files.length > 0
 
@@ -268,8 +197,10 @@ const RepoView = (ui: Ui, view: RepoSnapshot, current: FileDiff, width: number, 
       {Divider(ui, width)}
       <Box flexDirection="column" overflowY="scroll">
         {!hasChanges && <Text dimColor>Working tree clean.</Text>}
-        {view.files.map(file => FileEntry(ui, file, current, () => actions.onToggleDiff(file.path)))}
+        {view.files.map(file => FileEntry(ui, file, review, actions))}
       </Box>
+      {review.entries.length > 0 && Divider(ui, width)}
+      {FeedbackSection(ui, review.entries, actions)}
       {hasChanges && Divider(ui, width)}
       {hasChanges && Summary(ui, view.files)}
       <Box flexDirection="row" gap={1}>
@@ -290,7 +221,7 @@ export const register: Register = on => {
   on('command.run', { command: 'changes' }, async $ => {
     startPolling($)
     requestRefresh?.()
-    const opened = await openPane($, await read($, diff))
+    const opened = await openPane($, (await readReview($)).diff)
 
     return { text: opened.isPlaced ? 'Changes pane opened.' : `Changes pane waiting: ${opened.reason}` }
   })
@@ -306,7 +237,8 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const ui = $.ui.resolve(e)
     const { Text } = ui
-    const [view, current] = await Promise.all([read($, snapshot), read($, diff)])
+    const review = await readReview($)
+    const { view } = review
 
     if (view.state === 'loading') return <Text dimColor>Reading git…</Text>
     if (view.state === 'no-repo') return <Text dimColor>Not a git repository.</Text>
@@ -317,25 +249,28 @@ export const register: Register = on => {
       onCommit: send(commitPrompt(view.branch.name), 'commit'),
       onPullRequest: send(prPrompt(view.branch.name, view.branch.base?.name ?? 'origin/main'), 'pull request'),
       onToggleDiff: path => toggleDiff($, path),
+      onLinePress: index => openFeedback($, index),
+      onFeedbackSubmit: comment => submitFeedback($, comment),
+      onPasteFeedback: () => pasteFeedback($),
+      onClearFeedback: () => clearFeedback($),
     }
 
-    return RepoView(ui, view, current, e.props.bodyColumns, actions)
+    return RepoView(ui, view, review, e.props.bodyColumns, actions)
   })
 
   on('ui.focus', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     const result = await next(e)
-    if (result.deny === undefined) focusedPath = pathOfKey(e.element)
+    if (result.deny === undefined) await trackFocus($, e.element, e.origin.kind === 'person')
 
     return result
   })
 
-  on('ui.key', { component: 'Pane', requestId: PANE, key: 'space' }, ($, e, next) => {
-    if (focusedPath === undefined) return next(e)
-    // The key waits on this hook for at most 50ms, so git runs after it has answered.
-    void toggleDiff($, focusedPath)
+  // These keys wait on their hook for at most 50ms, so git and the focus move run after it has answered.
+  on('ui.key', { component: 'Pane', requestId: PANE, key: 'space' }, ($, e, next) => toggleFocusedDiffKey($, () => next(e)))
 
-    return {}
-  })
+  on('ui.key', { component: 'Pane', requestId: PANE, key: 'f' }, ($, e, next) => openFocusedFeedback($, () => next(e)))
+
+  on('ui.key', { component: 'Pane', requestId: PANE, key: 'F' }, ($, e, next) => openFocusedFeedback($, () => next(e)))
 
   on('ui.key', { component: 'Pane', requestId: PANE, key: 'down' }, ($, e, next) => stepFocus($, 1, () => next(e)))
   on('ui.key', { component: 'Pane', requestId: PANE, key: 'j' }, ($, e, next) => stepFocus($, 1, () => next(e)))
