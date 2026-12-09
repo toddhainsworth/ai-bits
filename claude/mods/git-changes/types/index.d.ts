@@ -50,8 +50,21 @@ export type FileDiff =
   | { state: 'unavailable'; path: string }
   | { state: 'ready'; path: string; lines: DiffLine[]; hidden: number }
 
+export type NumberedLine = Exclude<DiffLine, { kind: 'hunk' }>
+
+/** The diff line a feedback input is open under; the line is kept so a refresh can't change what it refers to. */
+export type FeedbackTarget = { state: 'closed' } | { state: 'open'; path: string; index: number; line: NumberedLine }
+
+/** A comment left on a diff line, waiting to be pasted into the prompt. */
+export type FeedbackEntry = { path: string; line: NumberedLine; comment: string }
+
 declare module 'claude-code' {
   interface PluginState {
-    'git-changes': { snapshot: Shaped<Snapshot>; diff: Shaped<FileDiff> }
+    'git-changes': {
+      snapshot: Shaped<Snapshot>
+      diff: Shaped<FileDiff>
+      feedback: Shaped<FeedbackTarget>
+      entries: Shaped<FeedbackEntry[]>
+    }
   }
 }
