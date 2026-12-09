@@ -37,8 +37,21 @@ export type Snapshot =
   | { state: 'no-repo' }
   | { state: 'repo'; branch: BranchInfo; files: ChangedFile[] }
 
+export type DiffLine =
+  | { kind: 'hunk'; text: string }
+  | { kind: 'added'; text: string; newLine: number }
+  | { kind: 'removed'; text: string; oldLine: number }
+  | { kind: 'context'; text: string; oldLine: number; newLine: number }
+
+export type FileDiff =
+  | { state: 'collapsed' }
+  | { state: 'loading'; path: string }
+  | { state: 'binary'; path: string }
+  | { state: 'unavailable'; path: string }
+  | { state: 'ready'; path: string; lines: DiffLine[]; hidden: number }
+
 declare module 'claude-code' {
   interface PluginState {
-    'git-changes': { snapshot: Shaped<Snapshot> }
+    'git-changes': { snapshot: Shaped<Snapshot>; diff: Shaped<FileDiff> }
   }
 }

@@ -7,7 +7,7 @@ import { pullRequestOf } from './pull-request'
 // Untracked files are counted one git call each; past this they show as "new".
 const MAX_UNTRACKED_COUNTED = 30
 
-function git($: EngineInterface, args: string[]) {
+export function git($: EngineInterface, args: string[]) {
   return $.process.run(['git', ...args], { timeoutMs: 10_000 })
 }
 
