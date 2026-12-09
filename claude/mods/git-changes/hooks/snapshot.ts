@@ -7,8 +7,22 @@ import { pullRequestOf } from './pull-request'
 // Untracked files are counted one git call each; past this they show as "new".
 const MAX_UNTRACKED_COUNTED = 30
 
-export function git($: EngineInterface, args: string[]) {
-  return $.process.run(['git', ...args], { timeoutMs: 10_000 })
+const TIMEOUT_MS = 10_000
+
+async function findRepoRoot($: EngineInterface): Promise<string | undefined> {
+  const { exitCode, stdout } = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { timeoutMs: TIMEOUT_MS })
+  return exitCode === 0 ? stdout.trim() : undefined
+}
+
+let repoRoot: Promise<string | undefined> | undefined
+
+// Status paths are relative to the repository root, so git runs there rather than wherever the session started.
+export async function git($: EngineInterface, args: string[]) {
+  repoRoot ??= findRepoRoot($)
+  const cwd = await repoRoot
+  if (cwd === undefined) repoRoot = undefined
+
+  return $.process.run(['git', ...args], cwd === undefined ? { timeoutMs: TIMEOUT_MS } : { timeoutMs: TIMEOUT_MS, cwd })
 }
 
 async function outputOf($: EngineInterface, args: string[]): Promise<string | undefined> {

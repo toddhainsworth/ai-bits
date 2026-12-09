@@ -36,6 +36,12 @@ const PATCH = [
 const MODIFIED: ChangedFile = { path: 'src/app.ts', status: 'modified', lines: { added: 2, removed: 1 } }
 const UNTRACKED: ChangedFile = { path: 'notes.md', status: 'untracked' }
 
+const REPO_ROOT = '/work/repo'
+
+// Answers git's repo-root lookup as a repository at REPO_ROOT, and every other git call with `stdout`.
+const gitAnswer = (argv: readonly string[], stdout: string, exitCode = 0) =>
+  argv[1] === 'rev-parse' ? ran(`${REPO_ROOT}\n`) : ran(stdout, exitCode)
+
 const OPEN_PANE = { id: 'git-changes', title: 'Changes', isShown: true, isFocused: true, isPlaced: true }
 
 const repoWith = (files: ChangedFile[]): Snapshot => ({ state: 'repo', branch: { name: 'feature/x' }, files })
@@ -82,12 +88,12 @@ test('each changed file is a focusable row', async ($, on) => {
 })
 
 test('pressing a file row shows its diff and widens the pane', async ($, on) => {
-  const argv: (readonly string[])[] = []
+  const calls: { argv: readonly string[]; cwd?: string }[] = []
   const opened: (number | undefined)[] = []
   on('state.get', (_, e, next) => seeded(e.key, repoWith([MODIFIED])) ?? next(e))
   on('process.run', (_, e) => {
-    argv.push(e.argv)
-    return { value: ran(PATCH) }
+    calls.push({ argv: e.argv, cwd: e.init?.cwd })
+    return { value: gitAnswer(e.argv, PATCH) }
   })
   on('ui.panes', () => ({ value: [OPEN_PANE] }))
   on('ui.open', (_, e) => {
@@ -98,7 +104,10 @@ test('pressing a file row shows its diff and widens the pane', async ($, on) => 
   const ui = await $.ui.mount(PANE)
   await ui.press({ key: 'file:src/app.ts' })
 
-  expect(argv).toEqual([['git', 'diff', '--no-color', '--no-ext-diff', 'HEAD', '--', 'src/app.ts']])
+  expect(calls).toEqual([
+    { argv: ['git', 'rev-parse', '--show-toplevel'], cwd: undefined },
+    { argv: ['git', 'diff', '--no-color', '--no-ext-diff', 'HEAD', '--', 'src/app.ts'], cwd: REPO_ROOT },
+  ])
   expect(opened).toEqual([120])
   expect((await ui.find({ type: 'Text', text: 'const b = 3' }))?.text).toBe('const b = 3')
   await ui.unmount()
@@ -107,7 +116,7 @@ test('pressing a file row shows its diff and widens the pane', async ($, on) => 
 test('pressing the open file again collapses it and narrows the pane', async ($, on) => {
   const opened: (number | undefined)[] = []
   on('state.get', (_, e, next) => seeded(e.key, repoWith([MODIFIED])) ?? next(e))
-  on('process.run', () => ({ value: ran(PATCH) }))
+  on('process.run', (_, e) => ({ value: gitAnswer(e.argv, PATCH) }))
   on('ui.panes', () => ({ value: [OPEN_PANE] }))
   on('ui.open', (_, e) => {
     opened.push(e.columns)
@@ -126,7 +135,7 @@ test('pressing the open file again collapses it and narrows the pane', async ($,
 test('a closed pane is not reopened to resize it', async ($, on) => {
   let opens = 0
   on('state.get', (_, e, next) => seeded(e.key, repoWith([MODIFIED])) ?? next(e))
-  on('process.run', () => ({ value: ran(PATCH) }))
+  on('process.run', (_, e) => ({ value: gitAnswer(e.argv, PATCH) }))
   on('ui.panes', () => ({ value: [] }))
   on('ui.open', () => {
     opens++
@@ -145,14 +154,14 @@ test('an untracked file is diffed against /dev/null', async ($, on) => {
   on('state.get', (_, e, next) => seeded(e.key, repoWith([UNTRACKED])) ?? next(e))
   on('process.run', (_, e) => {
     argv.push(e.argv)
-    return { value: ran(['@@ -0,0 +1 @@', '+hello', ''].join('\n'), 1) }
+    return { value: gitAnswer(e.argv, ['@@ -0,0 +1 @@', '+hello', ''].join('\n'), 1) }
   })
   on('ui.panes', () => ({ value: [] }))
 
   const ui = await $.ui.mount(PANE)
   await ui.press({ key: 'file:notes.md' })
 
-  expect(argv[0]).toEqual(['git', 'diff', '--no-index', '--no-color', '--no-ext-diff', '--', '/dev/null', 'notes.md'])
+  expect(argv[1]).toEqual(['git', 'diff', '--no-index', '--no-color', '--no-ext-diff', '--', '/dev/null', 'notes.md'])
   expect((await ui.find({ type: 'Text', text: 'hello' }))?.text).toBe('hello')
   await ui.unmount()
 })
