@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, UiKeyResult } from 'claude-code'
 
-import type { Budget, ChangedFile, FeedbackEntry, FeedbackTarget, FileDiff, Snapshot } from '../types'
+import type { BranchSize, ChangedFile, FeedbackEntry, FeedbackTarget, FileDiff, Snapshot } from '../types'
 import { expandedPath, loadFileDiff } from './diff'
 import { appendedToDraft, feedbackBlock, relocatedTarget } from './feedback'
 import { FEEDBACK_KEY, fileKey, lineKey, lineOfKey, pathOfKey, steppedKey, walkableKeys } from './navigation'
@@ -25,9 +25,9 @@ const NO_ENTRIES: FeedbackEntry[] = []
 
 const entries = atom({ plugin: 'git-changes', key: 'entries' } as const, NO_ENTRIES, { shape: 'entries-1' })
 
-const UNCOUNTED: Budget = { state: 'uncounted' }
+const UNCOUNTED: BranchSize = { state: 'uncounted' }
 
-const budget = atom({ plugin: 'git-changes', key: 'budget' } as const, UNCOUNTED, { shape: 'budget-1' })
+const branchSize = atom({ plugin: 'git-changes', key: 'branchSize' } as const, UNCOUNTED, { shape: 'branch-size-1' })
 
 export type Review = { view: Snapshot; diff: FileDiff; feedback: FeedbackTarget; entries: FeedbackEntry[] }
 
@@ -58,13 +58,13 @@ export async function publishSnapshot($: EngineInterface, next: Snapshot): Promi
 }
 
 /** Read while drawing the band, so a new count redraws it. */
-export function readBudget($: EngineInterface): Promise<Budget> {
-  return read($, budget)
+export function readBranchSize($: EngineInterface): Promise<BranchSize> {
+  return read($, branchSize)
 }
 
-export async function publishBudget($: EngineInterface, next: Budget): Promise<void> {
-  if (isUnchanged('budget', next)) return
-  await update($, budget, () => next)
+export async function publishBranchSize($: EngineInterface, next: BranchSize): Promise<void> {
+  if (isUnchanged('branchSize', next)) return
+  await update($, branchSize, () => next)
 }
 
 // The element holding the pane's focus ring, which the keys act on: `ui.key` doesn't say.

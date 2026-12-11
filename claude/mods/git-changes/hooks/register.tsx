@@ -1,7 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { BranchInfo, ChangedFile, FileStatus, PullRequest, Snapshot } from '../types'
-import { BudgetBand } from './budget-view'
+import { BranchSizeBand } from './branch-size-view'
 import { DiffBlock, type DiffHandlers } from './diff-view'
 import { FeedbackSection, type FeedbackActions } from './feedback-view'
 import { isWorkBranch, needsPush, totals } from './git'
@@ -14,9 +14,9 @@ import {
   openFeedback,
   openFocusedFeedback,
   pasteFeedback,
-  publishBudget,
+  publishBranchSize,
   publishSnapshot,
-  readBudget,
+  readBranchSize,
   readReview,
   refreshDiff,
   type Review,
@@ -26,7 +26,7 @@ import {
   toggleFocusedDiffKey,
   trackFocus,
 } from './review'
-import { loadBudget, loadSnapshot } from './snapshot'
+import { loadBranchSize, loadSnapshot } from './snapshot'
 import type { Ui } from './ui'
 
 // Spelled out rather than imported from pane.ts: the engine reads hook matchers from this file's own consts.
@@ -53,14 +53,14 @@ function coalesced(key: string, load: () => Promise<void>): Promise<void> {
   return running
 }
 
-function refreshBudget($: EngineInterface): Promise<void> {
-  return coalesced('budget', async () => publishBudget($, await loadBudget($)))
+function refreshBranchSize($: EngineInterface): Promise<void> {
+  return coalesced('branchSize', async () => publishBranchSize($, await loadBranchSize($)))
 }
 
 function refresh($: EngineInterface): Promise<void> {
   return coalesced('snapshot', async () => {
     const next = await loadSnapshot($)
-    await Promise.all([publishSnapshot($, next), refreshDiff($, next), refreshBudget($)])
+    await Promise.all([publishSnapshot($, next), refreshDiff($, next), refreshBranchSize($)])
   })
 }
 
@@ -224,14 +224,14 @@ const RepoView = (ui: Ui, view: RepoSnapshot, review: Review, width: number, act
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'changes', description: 'Show git changes and branch details in a pane' })
-    void refreshBudget($)
+    void refreshBranchSize($)
 
     return next(e)
   })
 
   // Catches edits made outside the session, between turns.
   on('prompt.submit', ($, e, next) => {
-    void refreshBudget($)
+    void refreshBranchSize($)
 
     return next(e)
   })
@@ -249,7 +249,7 @@ export const register: Register = on => {
     if (e.tool === 'Bash' && touchesPullRequest(e.command)) forgetPullRequests()
     if (REFRESH_AFTER.has(e.tool)) {
       requestRefresh?.()
-      void refreshBudget($)
+      void refreshBranchSize($)
     }
 
     return result
@@ -280,10 +280,11 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const budget = await readBudget($)
-    if (e.props.hasSurvey || budget.state !== 'counted' || budget.lines === 0) return next(e)
+    const size = await readBranchSize($)
+    const isEmpty = size.state !== 'counted' || size.added + size.removed === 0
+    if (e.props.hasSurvey || isEmpty) return next(e)
 
-    return BudgetBand($.ui.resolve(e), budget)
+    return BranchSizeBand($.ui.resolve(e), size)
   })
 
   on('ui.focus', { component: 'Pane', requestId: PANE }, async ($, e, next) => {

@@ -38,7 +38,7 @@ export type Snapshot =
   | { state: 'repo'; branch: BranchInfo; files: ChangedFile[] }
 
 /** The branch's size against its PR base: committed, staged, unstaged and untracked changes together. */
-export type Budget = { state: 'uncounted' } | { state: 'counted'; lines: number; base: string }
+export type BranchSize = { state: 'uncounted' } | { state: 'counted'; added: number; removed: number }
 
 export type DiffLine =
   | { kind: 'hunk'; text: string }
@@ -68,7 +68,7 @@ declare module 'claude-code' {
       diff: Shaped<FileDiff>
       feedback: Shaped<FeedbackTarget>
       entries: Shaped<FeedbackEntry[]>
-      budget: Shaped<Budget>
+      branchSize: Shaped<BranchSize>
     }
   }
 }

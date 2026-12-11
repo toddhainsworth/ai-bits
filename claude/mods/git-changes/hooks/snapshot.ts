@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { BranchInfo, Budget, ChangedFile, LineCounts, Snapshot } from '../types'
-import { budgetLines, isGenerated } from './budget'
+import type { BranchInfo, BranchSize, ChangedFile, LineCounts, Snapshot } from '../types'
+import { branchSize, isGenerated } from './branch-size'
 import { isWorkBranch, parseNumstat, parseSingleNumstat, parseStatus } from './git'
 import { pullRequestOf } from './pull-request'
 
@@ -88,11 +88,11 @@ export async function loadSnapshot($: EngineInterface): Promise<Snapshot> {
   return { state: 'repo', branch: { ...branch, lastCommit, base, pullRequest }, files: withLines }
 }
 
-// Without a base (no remote, or its merge-base can't be found) the budget is what's uncommitted.
-async function budgetBase($: EngineInterface): Promise<{ name: string; commit: string }> {
+// Without a base (no remote, or its merge-base can't be found) the size is what's uncommitted.
+async function mergeBase($: EngineInterface): Promise<string> {
   const base = await baseRef($)
   const commit = base === undefined ? undefined : await outputOf($, ['merge-base', base, 'HEAD'])
-  return base === undefined || commit === undefined ? { name: 'HEAD', commit: 'HEAD' } : { name: base, commit }
+  return commit ?? 'HEAD'
 }
 
 async function untrackedPaths($: EngineInterface): Promise<string[]> {
@@ -101,12 +101,11 @@ async function untrackedPaths($: EngineInterface): Promise<string[]> {
 }
 
 /** Diffs the working tree against the merge-base, so committed and uncommitted changes count together. */
-export async function loadBudget($: EngineInterface): Promise<Budget> {
-  const base = await budgetBase($)
-  const tracked = await trackedCounts($, base.commit)
+export async function loadBranchSize($: EngineInterface): Promise<BranchSize> {
+  const tracked = await trackedCounts($, await mergeBase($))
   if (tracked === undefined) return { state: 'uncounted' }
 
   const untracked = await untrackedCountsOf($, (await untrackedPaths($)).filter(path => !isGenerated(path)))
 
-  return { state: 'counted', lines: budgetLines(new Map([...tracked, ...untracked])), base: base.name }
+  return { state: 'counted', ...branchSize(new Map([...tracked, ...untracked])) }
 }

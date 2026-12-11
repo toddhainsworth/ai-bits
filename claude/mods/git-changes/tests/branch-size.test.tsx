@@ -3,7 +3,7 @@ import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import type { LineCounts } from '../types'
-import { budgetLevel, budgetLines, isGenerated } from '../hooks/budget'
+import { branchSize, isGenerated } from '../hooks/branch-size'
 
 const BAND = {
   plugin: 'git-changes',
@@ -60,7 +60,7 @@ test('lockfiles and snapshots are generated', () => {
   expect(['src/yarn.ts', 'lock.md', 'snapshot.ts'].some(isGenerated)).toBe(false)
 })
 
-test('budgetLines adds and removes, skipping binary and generated files', () => {
+test('branchSize totals added and removed lines, skipping binary and generated files', () => {
   const counts = new Map<string, LineCounts>([
     ['src/a.ts', { added: 120, removed: 30 }],
     ['logo.png', 'binary'],
@@ -68,11 +68,7 @@ test('budgetLines adds and removes, skipping binary and generated files', () => 
     ['README.md', { added: 0, removed: 10 }],
   ])
 
-  expect(budgetLines(counts)).toBe(160)
-})
-
-test('budgetLevel turns amber at 200 and red at 400', () => {
-  expect([0, 199, 200, 399, 400, 1000].map(budgetLevel)).toEqual(['ok', 'ok', 'warn', 'warn', 'over', 'over'])
+  expect(branchSize(counts)).toEqual({ added: 120, removed: 40 })
 })
 
 test('the band counts the branch and untracked files against the merge-base, skipping generated files', async ($, on) => {
@@ -80,10 +76,9 @@ test('the band counts the branch and untracked files against the merge-base, ski
   await startSession($)
 
   const ui = await $.ui.mount(BAND)
-  const lines = await ui.find({ type: 'Text', text: /lines$/ })
-  expect(lines?.text).toBe('220/400 lines')
-  expect(lines?.props.color).toBe('warning')
-  expect(await ui.find({ type: 'Text', text: 'vs origin/staging' })).toBeDefined()
+  expect((await ui.find({ type: 'Text', text: /^Changes:/ }))?.text).toBe('Changes: +190 | −30')
+  expect((await ui.find({ type: 'Text', text: /^\+190$/ }))?.props.color).toBe('diffAdded')
+  expect((await ui.find({ type: 'Text', text: /^−30$/ }))?.props.color).toBe('diffRemoved')
   await ui.unmount()
 })
 
@@ -96,8 +91,7 @@ test('with no remote base the band counts what is uncommitted', async ($, on) =>
   await startSession($)
 
   const ui = await $.ui.mount(BAND)
-  expect((await ui.find({ type: 'Text', text: /lines$/ }))?.props.color).toBe('success')
-  expect(await ui.find({ type: 'Text', text: 'vs HEAD' })).toBeDefined()
+  expect((await ui.find({ type: 'Text', text: /^Changes:/ }))?.text).toBe('Changes: +3 | −2')
   await ui.unmount()
 })
 
@@ -109,9 +103,9 @@ test('the band stays empty on a clean branch', async ($, on) => {
   })
   await startSession($)
 
-  const clean = await $.ui.mount(BAND)
-  expect(await clean.find({ type: 'Text', text: /Diff budget/ })).toBeUndefined()
-  await clean.unmount()
+  const ui = await $.ui.mount(BAND)
+  expect(await ui.find({ type: 'Text', text: /Changes:/ })).toBeUndefined()
+  await ui.unmount()
 })
 
 test('the band stays empty outside a repo', async ($, on) => {
@@ -119,7 +113,7 @@ test('the band stays empty outside a repo', async ($, on) => {
   await startSession($)
 
   const ui = await $.ui.mount(BAND)
-  expect(await ui.find({ type: 'Text', text: /Diff budget/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /Changes:/ })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -128,6 +122,6 @@ test('the band gives way to a survey', async ($, on) => {
   await startSession($)
 
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, hasSurvey: true } })
-  expect(await ui.find({ type: 'Text', text: /Diff budget/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /Changes:/ })).toBeUndefined()
   await ui.unmount()
 })
