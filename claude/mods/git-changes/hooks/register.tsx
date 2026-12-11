@@ -44,27 +44,51 @@ const STATUS_MARK: Record<FileStatus, { mark: string; color: string }> = {
   untracked: { mark: '?', color: 'success' },
 }
 
-const inFlight = new Map<string, Promise<void>>()
+type Run = { running: Promise<void>; isStale: boolean }
 
-// A refresh asked for while one runs joins it rather than running git twice.
-function coalesced(key: string, load: () => Promise<void>): Promise<void> {
-  const running = inFlight.get(key) ?? load().finally(() => inFlight.delete(key))
-  inFlight.set(key, running)
-  return running
+const runs = new Map<string, Run>()
+
+async function runUntilFresh(run: Run, load: () => Promise<void>): Promise<void> {
+  do {
+    run.isStale = false
+    await load()
+  } while (run.isStale)
 }
 
-// Set from the `showChangesBand` option each time the module loads; off, the band runs no git at all.
+// A refresh asked for while one runs joins it, and marks it stale: what it read may predate the change that asked,
+// so it loads once more before settling.
+function coalesced(key: string, load: () => Promise<void>): Promise<void> {
+  const current = runs.get(key)
+  if (current) {
+    current.isStale = true
+    return current.running
+  }
+
+  const run: Run = { running: Promise.resolve(), isStale: false }
+  run.running = runUntilFresh(run, load).finally(() => runs.delete(key))
+  runs.set(key, run)
+  return run.running
+}
+
+// Set from the `showDiffBand` option each time the module loads; off, the band runs no git at all.
 let isBandShown = true
 
+// Never rejects: a refresh that fails leaves the last count showing, and the next trigger tries again.
 async function refreshBranchSize($: EngineInterface): Promise<void> {
   if (!isBandShown) return
-  return coalesced('branchSize', async () => publishBranchSize($, await loadBranchSize($)))
+
+  await coalesced('branchSize', async () => {
+    const next = await loadBranchSize($)
+    if (next !== undefined) await publishBranchSize($, next)
+  }).catch((error: unknown) => $.ui.log(`git-changes: diff band refresh failed: ${String(error)}`, { to: 'debug' }))
 }
 
 function refresh($: EngineInterface): Promise<void> {
+  void refreshBranchSize($)
+
   return coalesced('snapshot', async () => {
     const next = await loadSnapshot($)
-    await Promise.all([publishSnapshot($, next), refreshDiff($, next), refreshBranchSize($)])
+    await Promise.all([publishSnapshot($, next), refreshDiff($, next)])
   })
 }
 
@@ -73,7 +97,8 @@ let requestRefresh: (() => void) | undefined
 
 const startPolling = ($: EngineInterface): void => {
   if (requestRefresh) return
-  requestRefresh = () => void refresh($)
+  requestRefresh = () =>
+    void refresh($).catch((error: unknown) => $.ui.log(`git-changes: refresh failed: ${String(error)}`, { to: 'debug' }))
   $.clock.every(POLL_MS, requestRefresh)
 }
 
@@ -226,7 +251,7 @@ const RepoView = (ui: Ui, view: RepoSnapshot, review: Review, width: number, act
 }
 
 export const register: Register = (on, options) => {
-  isBandShown = options.showChangesBand !== false
+  isBandShown = options.showDiffBand !== false
 
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'changes', description: 'Show git changes and branch details in a pane' })
@@ -286,9 +311,10 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (!isBandShown || e.props.hasSurvey) return next(e)
+
     const size = await readBranchSize($)
-    const isEmpty = size.state !== 'counted' || size.added + size.removed === 0
-    if (!isBandShown || e.props.hasSurvey || isEmpty) return next(e)
+    if (size.state !== 'counted' || size.added + size.removed === 0) return next(e)
 
     return BranchSizeBand($.ui.resolve(e), size)
   })

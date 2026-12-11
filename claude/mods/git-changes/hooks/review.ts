@@ -27,7 +27,7 @@ const entries = atom({ plugin: 'git-changes', key: 'entries' } as const, NO_ENTR
 
 const UNCOUNTED: BranchSize = { state: 'uncounted' }
 
-const branchSize = atom({ plugin: 'git-changes', key: 'branchSize' } as const, UNCOUNTED, { shape: 'branch-size-1' })
+const branchSizeAtom = atom({ plugin: 'git-changes', key: 'branchSize' } as const, UNCOUNTED, { shape: 'branch-size-1' })
 
 export type Review = { view: Snapshot; diff: FileDiff; feedback: FeedbackTarget; entries: FeedbackEntry[] }
 
@@ -59,12 +59,12 @@ export async function publishSnapshot($: EngineInterface, next: Snapshot): Promi
 
 /** Read while drawing the band, so a new count redraws it. */
 export function readBranchSize($: EngineInterface): Promise<BranchSize> {
-  return read($, branchSize)
+  return read($, branchSizeAtom)
 }
 
 export async function publishBranchSize($: EngineInterface, next: BranchSize): Promise<void> {
   if (isUnchanged('branchSize', next)) return
-  await update($, branchSize, () => next)
+  await update($, branchSizeAtom, () => next)
 }
 
 // The element holding the pane's focus ring, which the keys act on: `ui.key` doesn't say.
