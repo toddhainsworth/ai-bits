@@ -1,6 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { BranchInfo, ChangedFile, LineCounts, Snapshot } from '../types'
+import type { BranchInfo, Budget, ChangedFile, LineCounts, Snapshot } from '../types'
+import { budgetLines, isGenerated } from './budget'
 import { isWorkBranch, parseNumstat, parseSingleNumstat, parseStatus } from './git'
 import { pullRequestOf } from './pull-request'
 
@@ -30,9 +31,9 @@ async function outputOf($: EngineInterface, args: string[]): Promise<string | un
   return exitCode === 0 ? stdout.trim() : undefined
 }
 
-async function trackedCounts($: EngineInterface): Promise<Map<string, LineCounts>> {
-  const { exitCode, stdout } = await git($, ['diff', '--numstat', '-z', 'HEAD'])
-  return exitCode === 0 ? parseNumstat(stdout) : new Map()
+async function trackedCounts($: EngineInterface, against = 'HEAD'): Promise<Map<string, LineCounts> | undefined> {
+  const { exitCode, stdout } = await git($, ['diff', '--numstat', '-z', against])
+  return exitCode === 0 ? parseNumstat(stdout) : undefined
 }
 
 // `--no-index` exits 1 when the files differ, which they always do here.
@@ -41,13 +42,17 @@ async function untrackedCounts($: EngineInterface, path: string): Promise<LineCo
   return parseSingleNumstat(stdout)
 }
 
-async function withLineCounts($: EngineInterface, files: ChangedFile[]): Promise<ChangedFile[]> {
-  const tracked = await trackedCounts($)
-  const untracked = files.filter(f => f.status === 'untracked').slice(0, MAX_UNTRACKED_COUNTED)
-  const untrackedEntries = await Promise.all(
-    untracked.map(async f => [f.path, await untrackedCounts($, f.path)] as const),
+async function untrackedCountsOf($: EngineInterface, paths: string[]): Promise<Map<string, LineCounts>> {
+  const entries = await Promise.all(
+    paths.slice(0, MAX_UNTRACKED_COUNTED).map(async path => [path, await untrackedCounts($, path)] as const),
   )
-  const counts = new Map([...tracked, ...untrackedEntries])
+  return new Map(entries.filter((entry): entry is [string, LineCounts] => entry[1] !== undefined))
+}
+
+async function withLineCounts($: EngineInterface, files: ChangedFile[]): Promise<ChangedFile[]> {
+  const untracked = files.filter(f => f.status === 'untracked').map(f => f.path)
+  const [tracked, untrackedEntries] = await Promise.all([trackedCounts($), untrackedCountsOf($, untracked)])
+  const counts = new Map([...(tracked ?? []), ...untrackedEntries])
 
   return files.map(f => ({ ...f, lines: counts.get(f.path) }))
 }
@@ -81,4 +86,27 @@ export async function loadSnapshot($: EngineInterface): Promise<Snapshot> {
   ])
 
   return { state: 'repo', branch: { ...branch, lastCommit, base, pullRequest }, files: withLines }
+}
+
+// Without a base (no remote, or its merge-base can't be found) the budget is what's uncommitted.
+async function budgetBase($: EngineInterface): Promise<{ name: string; commit: string }> {
+  const base = await baseRef($)
+  const commit = base === undefined ? undefined : await outputOf($, ['merge-base', base, 'HEAD'])
+  return base === undefined || commit === undefined ? { name: 'HEAD', commit: 'HEAD' } : { name: base, commit }
+}
+
+async function untrackedPaths($: EngineInterface): Promise<string[]> {
+  const { exitCode, stdout } = await git($, ['ls-files', '--others', '--exclude-standard', '-z'])
+  return exitCode === 0 ? stdout.split('\0').filter(Boolean) : []
+}
+
+/** Diffs the working tree against the merge-base, so committed and uncommitted changes count together. */
+export async function loadBudget($: EngineInterface): Promise<Budget> {
+  const base = await budgetBase($)
+  const tracked = await trackedCounts($, base.commit)
+  if (tracked === undefined) return { state: 'uncounted' }
+
+  const untracked = await untrackedCountsOf($, (await untrackedPaths($)).filter(path => !isGenerated(path)))
+
+  return { state: 'counted', lines: budgetLines(new Map([...tracked, ...untracked])), base: base.name }
 }

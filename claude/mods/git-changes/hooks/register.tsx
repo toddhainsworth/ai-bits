@@ -1,6 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { BranchInfo, ChangedFile, FileStatus, PullRequest, Snapshot } from '../types'
+import { BudgetBand } from './budget-view'
 import { DiffBlock, type DiffHandlers } from './diff-view'
 import { FeedbackSection, type FeedbackActions } from './feedback-view'
 import { isWorkBranch, needsPush, totals } from './git'
@@ -13,7 +14,9 @@ import {
   openFeedback,
   openFocusedFeedback,
   pasteFeedback,
+  publishBudget,
   publishSnapshot,
+  readBudget,
   readReview,
   refreshDiff,
   type Review,
@@ -23,7 +26,7 @@ import {
   toggleFocusedDiffKey,
   trackFocus,
 } from './review'
-import { loadSnapshot } from './snapshot'
+import { loadBudget, loadSnapshot } from './snapshot'
 import type { Ui } from './ui'
 
 // Spelled out rather than imported from pane.ts: the engine reads hook matchers from this file's own consts.
@@ -41,17 +44,24 @@ const STATUS_MARK: Record<FileStatus, { mark: string; color: string }> = {
   untracked: { mark: '?', color: 'success' },
 }
 
-let inFlight: Promise<void> | undefined
-const refresh = ($: EngineInterface): Promise<void> => {
-  inFlight ??= loadSnapshot($)
-    .then(async next => {
-      await Promise.all([publishSnapshot($, next), refreshDiff($, next)])
-    })
-    .finally(() => {
-      inFlight = undefined
-    })
+const inFlight = new Map<string, Promise<void>>()
 
-  return inFlight
+// A refresh asked for while one runs joins it rather than running git twice.
+function coalesced(key: string, load: () => Promise<void>): Promise<void> {
+  const running = inFlight.get(key) ?? load().finally(() => inFlight.delete(key))
+  inFlight.set(key, running)
+  return running
+}
+
+function refreshBudget($: EngineInterface): Promise<void> {
+  return coalesced('budget', async () => publishBudget($, await loadBudget($)))
+}
+
+function refresh($: EngineInterface): Promise<void> {
+  return coalesced('snapshot', async () => {
+    const next = await loadSnapshot($)
+    await Promise.all([publishSnapshot($, next), refreshDiff($, next), refreshBudget($)])
+  })
 }
 
 // Unset until the pane is first opened, so git isn't polled for a pane nobody has asked for.
@@ -214,6 +224,14 @@ const RepoView = (ui: Ui, view: RepoSnapshot, review: Review, width: number, act
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'changes', description: 'Show git changes and branch details in a pane' })
+    void refreshBudget($)
+
+    return next(e)
+  })
+
+  // Catches edits made outside the session, between turns.
+  on('prompt.submit', ($, e, next) => {
+    void refreshBudget($)
 
     return next(e)
   })
@@ -229,7 +247,10 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const result = await next(e)
     if (e.tool === 'Bash' && touchesPullRequest(e.command)) forgetPullRequests()
-    if (REFRESH_AFTER.has(e.tool)) requestRefresh?.()
+    if (REFRESH_AFTER.has(e.tool)) {
+      requestRefresh?.()
+      void refreshBudget($)
+    }
 
     return result
   })
@@ -256,6 +277,13 @@ export const register: Register = on => {
     }
 
     return RepoView(ui, view, review, e.props.bodyColumns, actions)
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const budget = await readBudget($)
+    if (e.props.hasSurvey || budget.state !== 'counted' || budget.lines === 0) return next(e)
+
+    return BudgetBand($.ui.resolve(e), budget)
   })
 
   on('ui.focus', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
