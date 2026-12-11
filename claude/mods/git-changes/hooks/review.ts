@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, UiKeyResult } from 'claude-code'
 
-import type { ChangedFile, FeedbackEntry, FeedbackTarget, FileDiff, Snapshot } from '../types'
+import type { BranchSize, ChangedFile, FeedbackEntry, FeedbackTarget, FileDiff, Snapshot } from '../types'
 import { expandedPath, loadFileDiff } from './diff'
 import { appendedToDraft, feedbackBlock, relocatedTarget } from './feedback'
 import { FEEDBACK_KEY, fileKey, lineKey, lineOfKey, pathOfKey, steppedKey, walkableKeys } from './navigation'
@@ -25,6 +25,10 @@ const NO_ENTRIES: FeedbackEntry[] = []
 
 const entries = atom({ plugin: 'git-changes', key: 'entries' } as const, NO_ENTRIES, { shape: 'entries-1' })
 
+const UNCOUNTED: BranchSize = { state: 'uncounted' }
+
+const branchSizeAtom = atom({ plugin: 'git-changes', key: 'branchSize' } as const, UNCOUNTED, { shape: 'branch-size-1' })
+
 export type Review = { view: Snapshot; diff: FileDiff; feedback: FeedbackTarget; entries: FeedbackEntry[] }
 
 /** Everything the pane draws from; read while drawing, it redraws the pane when any of it changes. */
@@ -38,13 +42,29 @@ export async function readReview($: EngineInterface): Promise<Review> {
   return { view, diff: current, feedback: open, entries: pending }
 }
 
-let lastSeen = ''
+// Writing redraws every reader, so a poll that found nothing new writes nothing.
+const lastSeen = new Map<string, string>()
+
+const isUnchanged = (key: string, value: unknown): boolean => {
+  const seen = JSON.stringify(value)
+  if (lastSeen.get(key) === seen) return true
+  lastSeen.set(key, seen)
+  return false
+}
 
 export async function publishSnapshot($: EngineInterface, next: Snapshot): Promise<void> {
-  const seen = JSON.stringify(next)
-  if (seen === lastSeen) return
-  lastSeen = seen
+  if (isUnchanged('snapshot', next)) return
   await update($, snapshot, () => next)
+}
+
+/** Read while drawing the band, so a new count redraws it. */
+export function readBranchSize($: EngineInterface): Promise<BranchSize> {
+  return read($, branchSizeAtom)
+}
+
+export async function publishBranchSize($: EngineInterface, next: BranchSize): Promise<void> {
+  if (isUnchanged('branchSize', next)) return
+  await update($, branchSizeAtom, () => next)
 }
 
 // The element holding the pane's focus ring, which the keys act on: `ui.key` doesn't say.

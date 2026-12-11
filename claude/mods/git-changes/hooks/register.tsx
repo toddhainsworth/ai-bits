@@ -1,6 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { BranchInfo, ChangedFile, FileStatus, PullRequest, Snapshot } from '../types'
+import { BranchSizeBand } from './branch-size-view'
 import { DiffBlock, type DiffHandlers } from './diff-view'
 import { FeedbackSection, type FeedbackActions } from './feedback-view'
 import { isWorkBranch, needsPush, totals } from './git'
@@ -13,7 +14,9 @@ import {
   openFeedback,
   openFocusedFeedback,
   pasteFeedback,
+  publishBranchSize,
   publishSnapshot,
+  readBranchSize,
   readReview,
   refreshDiff,
   type Review,
@@ -23,7 +26,7 @@ import {
   toggleFocusedDiffKey,
   trackFocus,
 } from './review'
-import { loadSnapshot } from './snapshot'
+import { loadBranchSize, loadSnapshot } from './snapshot'
 import type { Ui } from './ui'
 
 // Spelled out rather than imported from pane.ts: the engine reads hook matchers from this file's own consts.
@@ -41,17 +44,52 @@ const STATUS_MARK: Record<FileStatus, { mark: string; color: string }> = {
   untracked: { mark: '?', color: 'success' },
 }
 
-let inFlight: Promise<void> | undefined
-const refresh = ($: EngineInterface): Promise<void> => {
-  inFlight ??= loadSnapshot($)
-    .then(async next => {
-      await Promise.all([publishSnapshot($, next), refreshDiff($, next)])
-    })
-    .finally(() => {
-      inFlight = undefined
-    })
+type Run = { running: Promise<void>; isStale: boolean }
 
-  return inFlight
+const runs = new Map<string, Run>()
+
+async function runUntilFresh(run: Run, load: () => Promise<void>): Promise<void> {
+  do {
+    run.isStale = false
+    await load()
+  } while (run.isStale)
+}
+
+// A refresh asked for while one runs joins it, and marks it stale: what it read may predate the change that asked,
+// so it loads once more before settling.
+function coalesced(key: string, load: () => Promise<void>): Promise<void> {
+  const current = runs.get(key)
+  if (current) {
+    current.isStale = true
+    return current.running
+  }
+
+  const run: Run = { running: Promise.resolve(), isStale: false }
+  run.running = runUntilFresh(run, load).finally(() => runs.delete(key))
+  runs.set(key, run)
+  return run.running
+}
+
+// Set from the `showDiffBand` option each time the module loads; off, the band runs no git at all.
+let isBandShown = true
+
+// Never rejects: a refresh that fails leaves the last count showing, and the next trigger tries again.
+async function refreshBranchSize($: EngineInterface): Promise<void> {
+  if (!isBandShown) return
+
+  await coalesced('branchSize', async () => {
+    const next = await loadBranchSize($)
+    if (next !== undefined) await publishBranchSize($, next)
+  }).catch((error: unknown) => $.ui.log(`git-changes: diff band refresh failed: ${String(error)}`, { to: 'debug' }))
+}
+
+function refresh($: EngineInterface): Promise<void> {
+  void refreshBranchSize($)
+
+  return coalesced('snapshot', async () => {
+    const next = await loadSnapshot($)
+    await Promise.all([publishSnapshot($, next), refreshDiff($, next)])
+  })
 }
 
 // Unset until the pane is first opened, so git isn't polled for a pane nobody has asked for.
@@ -59,7 +97,8 @@ let requestRefresh: (() => void) | undefined
 
 const startPolling = ($: EngineInterface): void => {
   if (requestRefresh) return
-  requestRefresh = () => void refresh($)
+  requestRefresh = () =>
+    void refresh($).catch((error: unknown) => $.ui.log(`git-changes: refresh failed: ${String(error)}`, { to: 'debug' }))
   $.clock.every(POLL_MS, requestRefresh)
 }
 
@@ -211,9 +250,19 @@ const RepoView = (ui: Ui, view: RepoSnapshot, review: Review, width: number, act
   )
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  isBandShown = options.showDiffBand !== false
+
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'changes', description: 'Show git changes and branch details in a pane' })
+    void refreshBranchSize($)
+
+    return next(e)
+  })
+
+  // Catches edits made outside the session, between turns.
+  on('prompt.submit', ($, e, next) => {
+    void refreshBranchSize($)
 
     return next(e)
   })
@@ -229,7 +278,10 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const result = await next(e)
     if (e.tool === 'Bash' && touchesPullRequest(e.command)) forgetPullRequests()
-    if (REFRESH_AFTER.has(e.tool)) requestRefresh?.()
+    if (REFRESH_AFTER.has(e.tool)) {
+      requestRefresh?.()
+      void refreshBranchSize($)
+    }
 
     return result
   })
@@ -256,6 +308,15 @@ export const register: Register = on => {
     }
 
     return RepoView(ui, view, review, e.props.bodyColumns, actions)
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (!isBandShown || e.props.hasSurvey) return next(e)
+
+    const size = await readBranchSize($)
+    if (size.state !== 'counted' || size.added + size.removed === 0) return next(e)
+
+    return BranchSizeBand($.ui.resolve(e), size)
   })
 
   on('ui.focus', { component: 'Pane', requestId: PANE }, async ($, e, next) => {

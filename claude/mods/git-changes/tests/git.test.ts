@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { parseNumstat, parseSingleNumstat, parseStatus, totals } from '../hooks/git'
+import { parseGrepCounts, parseNumstat, parseSingleNumstat, parseStatus, totals } from '../hooks/git'
 
 const STATUS = [
   '# branch.oid 40f650b0000000000000000000000000000000000',
@@ -64,4 +64,12 @@ test('totals skips binary and uncounted files', () => {
       { path: 'd', status: 'deleted', lines: { added: 0, removed: 30 } },
     ]),
   ).toEqual({ added: 5, removed: 32 })
+})
+
+test('parseGrepCounts reads each file as lines added, paths with spaces included', () => {
+  const counts = parseGrepCounts('new file.txt\x004\nsub/c.ts\x003\n')
+
+  expect(counts.get('new file.txt')).toEqual({ added: 4, removed: 0 })
+  expect(counts.get('sub/c.ts')).toEqual({ added: 3, removed: 0 })
+  expect(counts.size).toBe(2)
 })

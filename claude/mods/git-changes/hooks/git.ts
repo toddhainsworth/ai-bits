@@ -97,3 +97,15 @@ export const totals = (files: ChangedFile[]): { added: number; removed: number }
         : { added: sum.added + lines.added, removed: sum.removed + lines.removed },
     { added: 0, removed: 0 },
   )
+
+/** Parses `git grep -c -z`: each file's line count, as lines added. */
+export const parseGrepCounts = (stdout: string): Map<string, LineCounts> => {
+  const counts = new Map<string, LineCounts>()
+  for (const line of stdout.split('\n')) {
+    const [path, count] = line.split('\0')
+    if (!path || count === undefined) continue
+    counts.set(path, { added: Number(count), removed: 0 })
+  }
+
+  return counts
+}
