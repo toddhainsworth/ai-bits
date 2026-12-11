@@ -35,15 +35,21 @@ const ON_STAGING: Git = {
 }
 
 // Each test stands for the engine: git answers from the table, anything unlisted fails.
-const fakeGit = (on: On, git: Git) => {
+// Returns the git commands run, as they're asked.
+const fakeGit = (on: On, git: Git): string[] => {
+  const runs: string[] = []
   on('command.register', () => ({ value: { command: 'changes' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('process.run', (_, e) => {
-    const answer = git[e.argv.slice(1).join(' ')] ?? fails
+    const command = e.argv.slice(1).join(' ')
+    runs.push(command)
+    const answer = git[command] ?? fails
     return {
       value: { exitCode: answer.exitCode ?? 0, stdout: answer.stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
     }
   })
+
+  return runs
 }
 
 // The test environment has the timer, but the mod's type lib doesn't declare it.
@@ -123,5 +129,15 @@ test('the band gives way to a survey', async ($, on) => {
 
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, hasSurvey: true } })
   expect(await ui.find({ type: 'Text', text: /Changes:/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('switched off, the band draws nothing and runs no git', { options: { showChangesBand: false } }, async ($, on) => {
+  const runs = fakeGit(on, ON_STAGING)
+  await startSession($)
+
+  const ui = await $.ui.mount(BAND)
+  expect(await ui.find({ type: 'Text', text: /Changes:/ })).toBeUndefined()
+  expect(runs).toEqual([])
   await ui.unmount()
 })

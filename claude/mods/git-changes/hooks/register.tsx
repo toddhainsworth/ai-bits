@@ -53,7 +53,11 @@ function coalesced(key: string, load: () => Promise<void>): Promise<void> {
   return running
 }
 
-function refreshBranchSize($: EngineInterface): Promise<void> {
+// Set from the `showChangesBand` option each time the module loads; off, the band runs no git at all.
+let isBandShown = true
+
+async function refreshBranchSize($: EngineInterface): Promise<void> {
+  if (!isBandShown) return
   return coalesced('branchSize', async () => publishBranchSize($, await loadBranchSize($)))
 }
 
@@ -221,7 +225,9 @@ const RepoView = (ui: Ui, view: RepoSnapshot, review: Review, width: number, act
   )
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  isBandShown = options.showChangesBand !== false
+
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'changes', description: 'Show git changes and branch details in a pane' })
     void refreshBranchSize($)
@@ -282,7 +288,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const size = await readBranchSize($)
     const isEmpty = size.state !== 'counted' || size.added + size.removed === 0
-    if (e.props.hasSurvey || isEmpty) return next(e)
+    if (!isBandShown || e.props.hasSurvey || isEmpty) return next(e)
 
     return BranchSizeBand($.ui.resolve(e), size)
   })

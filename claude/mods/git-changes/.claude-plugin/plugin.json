@@ -2,5 +2,13 @@
   "name": "git-changes",
   "version": "0.1.1",
   "description": "A sidebar pane showing the working tree's changed files, line counts and branch details from git",
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "showChangesBand": {
+      "type": "boolean",
+      "title": "Show the Changes band",
+      "description": "Show the branch's added and removed lines above the prompt",
+      "default": true
+    }
+  }
 }
