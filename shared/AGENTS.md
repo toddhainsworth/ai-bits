@@ -4,7 +4,7 @@
 - Senior Software Engineer, Adelaide, Australia
 
 ## Communication
-- Concise and technical, bullet points
+- Technical, bullet points
 - When suggesting a change, give a one-line reason for anything non-obvious
 - Documentation prose: one paragraph per line, let the editor wrap
 
@@ -36,9 +36,8 @@ These are things I _really_ care about.
 - Without a ticket: `feature/snake_description`, or ask
 
 ## Workflow Rules
-- **Committing**: Ask before every commit
 - **Staging**: Check what's already staged first (I may have added things), then stage files by explicit path
 - **Pull Requests**: Ask before creating one
 - **Merging**: Keep branches after merging a PR: merge without `--delete-branch` and leave local and remote branches in place
 - **Slicing**: Split work into small, iterative deliverables; each slice ships its own documentation updates
-- **Sub-agents and skills**: Invoking a skill authorises its documented process (sub-agents, fan-out, workflows): follow it as written. Unprompted fan-out still needs asking.
+- **Sub-agents and skills**: Invoking a skill authorises its documented process (sub-agents, fan-out, workflows): follow it as written. Unprompted fan-out still needs asking. PRs still need asking, even inside a skill.
